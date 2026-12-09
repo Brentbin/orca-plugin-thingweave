@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "sourceRepo": "Brentbin/thingweave",
+  "target": "orca-plugin-thingweave",
+  "requiredClientFiles": [
+    "orca-plugin.json",
+    "README.md"
+  ],
+  "managedDirectories": [],
+  "files": {
+    "LICENSE": "6df88eb0f9653efa7751091d5894dd1769349d2093f575efa24565853271e914",
+    "README.md": "13aa0afdf8102bbe394f25324b8299667d0f7d51f31171f077e7ecf3b509fa09",
+    "orca-plugin.json": "a2501c372e40e57f7403892aaa2c3531e765553c38e3b7302676050446977f9d"
+  }
+}
