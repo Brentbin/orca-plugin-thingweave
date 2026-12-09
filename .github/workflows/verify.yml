@@ -1,0 +1,21 @@
+name: Verify ThingWeave Plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    uses: Brentbin/thingweave/.github/workflows/verify-plugin.yml@0194014e603a42b238ddd8c0338b2502d8b5bfa2 # verify-plugin
+    with:
+      plugin_type: orca
