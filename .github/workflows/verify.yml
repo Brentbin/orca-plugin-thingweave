@@ -1,0 +1,721 @@
+# Embedded Python SHA-256: b7bb8f4b7dcd28401c4d3dbc29ccc3357d961621ae52d90f27d8c24820d2e3db
+name: Verify plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-plugin-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate plugin manifest, skills and links
+        env:
+          PLUGIN_TYPE: orca
+        shell: bash
+        run: |
+          python3 -I - --plugin-type "$PLUGIN_TYPE" --root "$GITHUB_WORKSPACE" <<'VERIFY_PLUGIN_PY'
+          #!/usr/bin/env python3
+          """Validate ThingWeave plugin repositories (cline, cursor, gemini, orca).
+
+          Uses only Python 3 standard library modules so plugin repositories do not need
+          additional package-manager dependencies in CI or local development.
+          """
+
+          from __future__ import annotations
+
+          import argparse
+          import json
+          import os
+          import re
+          import sys
+          from html.parser import HTMLParser
+          from struct import unpack
+          from pathlib import Path
+          from urllib.parse import unquote
+
+          VALID_PLUGIN_TYPES = ("cline", "cursor", "gemini", "orca")
+          SEMVER_RE = re.compile(
+              r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+              r"(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
+              r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
+          )
+          SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+          YAML_KEY_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*)\s*:(.*)$")
+          FENCED_JSON_RE = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+          FENCED_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
+          INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+          MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+          EXTERNAL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+          YAML_NULL_LITERALS = {"", "~", "null", "Null", "NULL"}
+
+
+          def rel_str(path: Path, root: Path) -> str:
+              try:
+                  return path.relative_to(root).as_posix()
+              except ValueError:
+                  return str(path)
+
+
+          def is_non_empty_str(value: object) -> bool:
+              return isinstance(value, str) and bool(value.strip())
+
+
+          def resolve_within_root(root: Path, base_dir: Path, raw_target: str) -> Path | None:
+              target = Path(raw_target)
+              if target.is_absolute():
+                  return None
+              resolved_root = root.resolve()
+              resolved = (base_dir / target).resolve()
+              try:
+                  resolved.relative_to(resolved_root)
+              except ValueError:
+                  return None
+              return resolved
+
+
+          def load_json_object(path: Path, root: Path, errors: list[str]) -> dict | None:
+              display = rel_str(path, root)
+              if not path.is_file():
+                  errors.append(f"{display}: required JSON file does not exist")
+                  return None
+              try:
+                  raw = path.read_text(encoding="utf-8")
+              except OSError as exc:
+                  errors.append(f"{display}: failed to read file ({exc})")
+                  return None
+              try:
+                  data = json.loads(raw)
+              except json.JSONDecodeError as exc:
+                  errors.append(
+                      f"{display}: invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+                  )
+                  return None
+              if not isinstance(data, dict):
+                  errors.append(f"{display}: expected top-level JSON object")
+                  return None
+              return data
+
+
+          def check_file_exists(root: Path, rel_path: str, context: str, errors: list[str]) -> None:
+              resolved = resolve_within_root(root, root, rel_path)
+              if resolved is None:
+                  errors.append(f"{context}: path '{rel_path}' escapes repository root or is absolute")
+                  return
+              if not resolved.is_file():
+                  errors.append(f"{context}: referenced file '{rel_path}' does not exist")
+
+
+          def validate_mcp_servers_map(
+              servers: object, display: str, errors: list[str]
+          ) -> None:
+              if not isinstance(servers, dict) or not servers:
+                  errors.append(f"{display}: 'mcpServers' must be a non-empty JSON object")
+                  return
+              if set(servers) != {'thingweave'}:
+                  errors.append(f"{display}: expected only the thingweave remote server")
+              for server_name, config in servers.items():
+                  if not is_non_empty_str(server_name):
+                      errors.append(f"{display}: 'mcpServers' contains an empty server name")
+                      continue
+                  if not isinstance(config, dict):
+                      errors.append(
+                          f"{display}: 'mcpServers.{server_name}' must be a JSON object"
+                      )
+                      continue
+                  key = 'httpUrl' if display == 'gemini-extension.json' else 'url'
+                  expected = {key: 'https://thingweave.com/mcp'}
+                  if display.startswith('llms-install.md'):
+                      expected['type'] = 'streamableHttp'
+                  if config != expected:
+                      errors.append(f"{display}: expected only the declarative ThingWeave HTTPS configuration")
+
+
+          def validate_cursor(root: Path, errors: list[str]) -> None:
+              manifest_path = root / ".cursor-plugin" / "plugin.json"
+              manifest = load_json_object(manifest_path, root, errors)
+              if manifest is not None:
+                  display = ".cursor-plugin/plugin.json"
+                  for field in ("name", "displayName", "version", "description", "logo", "mcpServers"):
+                      if field not in manifest or manifest[field] is None:
+                          errors.append(f"{display}: missing required field '{field}'")
+                      elif isinstance(manifest[field], str) and not manifest[field].strip():
+                          errors.append(f"{display}: required field '{field}' must be non-empty")
+
+                  logo = manifest.get("logo")
+                  if is_non_empty_str(logo):
+                      check_file_exists(root, logo, f"{display} (logo)", errors)
+                  elif logo is not None:
+                      errors.append(f"{display}: 'logo' must be a non-empty string path")
+
+                  mcp_ref = manifest.get("mcpServers")
+                  if is_non_empty_str(mcp_ref):
+                      check_file_exists(root, mcp_ref, f"{display} (mcpServers)", errors)
+                  elif isinstance(mcp_ref, dict):
+                      validate_mcp_servers_map(mcp_ref, display, errors)
+                  elif mcp_ref is not None:
+                      errors.append(
+                          f"{display}: 'mcpServers' must be a relative path string or JSON object"
+                      )
+
+              check_file_exists(root, "assets/logo.svg", "cursor plugin asset check", errors)
+              check_file_exists(root, "./mcp.json", "cursor plugin manifest check", errors)
+
+              mcp_data = load_json_object(root / "mcp.json", root, errors)
+              if mcp_data is not None:
+                  validate_mcp_servers_map(mcp_data.get("mcpServers"), "mcp.json", errors)
+
+
+          def validate_gemini(root: Path, errors: list[str]) -> None:
+              manifest_path = root / "gemini-extension.json"
+              manifest = load_json_object(manifest_path, root, errors)
+              if manifest is not None:
+                  display = "gemini-extension.json"
+                  for field in ("name", "version", "description"):
+                      if not is_non_empty_str(manifest.get(field)):
+                          errors.append(f"{display}: missing or empty required string field '{field}'")
+                  if "mcpServers" not in manifest:
+                      errors.append(f"{display}: missing required field 'mcpServers'")
+                  else:
+                      validate_mcp_servers_map(manifest.get("mcpServers"), display, errors)
+
+              check_file_exists(root, "assets/logo.svg", "gemini extension asset check", errors)
+
+
+          ORCA_RUNTIME_FILES = frozenset({
+              "editor/index.html", "editor/main.ts", "editor/sync.ts", "panel/index.html", "panel/main.ts",
+              "shared/bom.ts", "shared/brief-markdown.ts", "shared/catalog-data.ts", "shared/catalog-types.ts",
+              "shared/compatibility.ts", "shared/fcc.ts", "shared/i18n.ts", "shared/orca-types.ts",
+              "shared/prompt-builder.ts", "shared/studio.css",
+          })
+          ORCA_SCREENSHOTS = {
+              "screenshots/brief-editor-bom-dark.png": "dark",
+              "screenshots/brief-editor-bom-light.png": "light",
+              "screenshots/studio-workbench-dark.png": "dark",
+              "screenshots/studio-workbench-light.png": "light",
+          }
+          FORBIDDEN_FRAME_SOURCE = re.compile(
+              r"\b(?:fetch|eval|import)\s*\(|"
+              r"\b(?:XMLHttpRequest|WebSocket|EventSource|sendBeacon|RTCPeerConnection|"
+              r"innerHTML|outerHTML|insertAdjacentHTML|serviceWorker|Worker|SharedWorker)\b|"
+              r"\bdocument\s*\.\s*write\b|\bnew\s+Function\b|"
+              r"\b(?:window|location)\s*\.\s*(?:open|href|assign|replace)\s*(?:[=(])"
+          )
+          FRAME_IMPORT = re.compile(
+              r"""(?:^|[;\n])\s*(?:import|export)\s+(?:(?:(?:type\s+)?(?:\{[^}]*\}|\*[^;\n]*|[\w$]+))\s+from\s+)?["']([^"']+)["']""",
+              re.MULTILINE,
+          )
+
+
+          class OrcaFrameHTML(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.references = []
+                  self.scripts = []
+                  self.issues = []
+                  self.in_script = False
+
+              def handle_data(self, data):
+                  if self.in_script and data.strip():
+                      self.issues.append("inline script is forbidden")
+
+              def handle_endtag(self, tag):
+                  if tag == "script":
+                      self.in_script = False
+
+              def handle_starttag(self, tag, attributes):
+                  attrs = dict(attributes)
+                  if tag in {"base", "iframe", "object", "embed", "form", "audio", "video", "source", "style"} or any(
+                      key.startswith("on") or key in {"srcset", "style", "action", "formaction", "ping"}
+                      for key in attrs
+                  ) or (tag == "meta" and (attrs.get("http-equiv") or "").lower() == "refresh"):
+                      self.issues.append("forbidden HTML frame element or attribute")
+                  for key in ("src", "href", "poster", "data"):
+                      if key in attrs:
+                          self.references.append(attrs[key])
+                  if tag == "script":
+                      self.in_script = True
+                      self.scripts.append((attrs.get("src"), attrs.get("type")))
+
+
+          def validate_orca_runtime(root: Path, errors: list[str]) -> None:
+              seen = set()
+              pending = sorted(ORCA_RUNTIME_FILES)
+              while pending:
+                  name = pending.pop()
+                  if name in seen:
+                      continue
+                  seen.add(name)
+                  file = root / name
+                  if not file.is_file():
+                      errors.append(f"Orca frame: referenced file '{name}' does not exist")
+                      continue
+                  try:
+                      source = file.read_text(encoding="utf-8")
+                  except (OSError, UnicodeError):
+                      errors.append(f"Orca frame: could not read '{name}' as UTF-8")
+                      continue
+                  refs = []
+                  if file.suffix == ".html":
+                      parser = OrcaFrameHTML()
+                      parser.feed(source)
+                      if parser.scripts != [("./main.ts", "module")]:
+                          errors.append(f"Orca frame '{name}': expected one local ./main.ts module")
+                      errors.extend(f"Orca frame '{name}': {issue}" for issue in parser.issues)
+                      refs = parser.references
+                  elif file.suffix == ".css":
+                      refs = re.findall(r"""url\(\s*["']?([^"')\s]+)["']?\s*\)""", source, re.I)
+                      if re.search(r"@import\b", source, re.I):
+                          errors.append(f"Orca frame '{name}': CSS @import is forbidden")
+                  elif file.suffix == ".ts":
+                      refs = FRAME_IMPORT.findall(source)
+                      if FORBIDDEN_FRAME_SOURCE.search(source):
+                          errors.append(f"Orca frame '{name}': forbidden browser API")
+                      if any(not ref.startswith(("./", "../")) or not ref.endswith(".ts") for ref in refs):
+                          errors.append(f"Orca frame '{name}': imports must use relative .ts paths")
+                  for ref in refs:
+                      if not ref or any(char in ref for char in "\\%?#") or re.search(r"\s", ref) or ref.startswith("/") or EXTERNAL_SCHEME_RE.match(ref):
+                          errors.append(f"Orca frame '{name}': external or malformed resource reference")
+                          continue
+                      resolved = resolve_within_root(root, file.parent, ref)
+                      if not resolved or resolved.relative_to(root).as_posix() not in ORCA_RUNTIME_FILES:
+                          errors.append(f"Orca frame '{name}': resource is outside the approved frame inventory")
+                          continue
+                      pending.append(resolved.relative_to(root).as_posix())
+
+
+          def check_orca_png(root: Path, name: str, minimum: tuple[int, int], budget: int, errors: list[str], square=False) -> int:
+              label = f"Orca PNG '{name}'"
+              check_file_exists(root, name, label, errors)
+              file = root / name
+              if not file.is_file():
+                  return 0
+              size = file.stat().st_size
+              with file.open("rb") as handle:
+                  header = handle.read(24)
+              if len(header) != 24 or header[:16] != bytes.fromhex("89504e470d0a1a0a0000000d49484452"):
+                  errors.append(f"{label}: invalid PNG or IHDR")
+                  return size
+              width, height = unpack(">II", header[16:])
+              if width < minimum[0] or height < minimum[1] or (square and width != height):
+                  errors.append(f"{label}: dimensions outside the manifest budget")
+              if size > budget * 1024:
+                  errors.append(f"{label}: image exceeds byte budget")
+              return size
+
+
+          def orca_alt(value):
+              return is_non_empty_str(value) and len(value.encode("utf-16-le", "surrogatepass")) <= 320
+
+
+          def validate_orca(root: Path, errors: list[str]) -> None:
+              manifest_path = root / "orca-plugin.json"
+              manifest = load_json_object(manifest_path, root, errors)
+              if manifest is None:
+                  return
+
+              display = "orca-plugin.json"
+              required_fields = (
+                  "manifestVersion",
+                  "id",
+                  "name",
+                  "version",
+                  "execution",
+                  "contributes",
+                  "icon",
+              )
+              for field in required_fields:
+                  if field not in manifest or manifest[field] is None:
+                      errors.append(f"{display}: missing required field '{field}'")
+
+              # Structural conformance with declared $schema (orca-plugin.v2.schema.json)
+              schema_url = manifest.get("$schema")
+              if not is_non_empty_str(schema_url) or not schema_url.startswith("https://"):
+                  errors.append(
+                      f"{display}: '$schema' must be a non-empty HTTPS URL string"
+                  )
+
+              manifest_version = manifest.get("manifestVersion")
+              if isinstance(manifest_version, bool) or manifest_version != 2:
+                  errors.append(f"{display}: 'manifestVersion' must be integer 2")
+              elif is_non_empty_str(schema_url) and "v2.schema.json" not in schema_url:
+                  errors.append(
+                      f"{display}: '$schema' ({schema_url}) does not match manifestVersion 2"
+                  )
+
+              plugin_id = manifest.get("id")
+              if plugin_id is not None and (not isinstance(plugin_id, str) or not SLUG_RE.fullmatch(plugin_id)):
+                  errors.append(f"{display}: 'id' must be a lowercase slug")
+              if "publisher" in manifest:
+                  errors.append(f"{display}: remove deprecated field 'publisher'")
+
+              if "name" in manifest and not is_non_empty_str(manifest.get("name")):
+                  errors.append(f"{display}: 'name' must be a non-empty string")
+
+              version = manifest.get("version")
+              if version is not None and (not isinstance(version, str) or not SEMVER_RE.match(version)):
+                  errors.append(f"{display}: 'version' must be a valid semantic version (e.g. 0.1.0)")
+
+              if manifest.get("execution") != "sandboxed-ui":
+                  errors.append(f"{display}: 'execution' must be sandboxed-ui")
+              if type(manifest.get("pluginApi")) is not int or manifest["pluginApi"] != 1:
+                  errors.append(f"{display}: 'pluginApi' must be integer 1")
+              if manifest.get("capabilities") != [{"kind": "storage:own"}]:
+                  errors.append(f"{display}: only storage:own is permitted")
+              if set(manifest) - {"$schema", "manifestVersion", "id", "name", "version", "description",
+                                   "author", "homepage", "repository", "license", "icon", "cover", "screenshots",
+                                   "engines", "execution", "pluginApi", "capabilities", "contributes"}:
+                  errors.append(f"{display}: unexpected manifest fields")
+              constraint = manifest.get("engines")
+              floor = re.fullmatch(r">=(\d+)\.(\d+)\.(\d+)", str(constraint.get("orca"))) if isinstance(constraint, dict) else None
+              if not floor or tuple(map(int, floor.groups())) < (1, 4, 291):
+                  errors.append(f"{display}: engines.orca must be >=1.4.291 or newer")
+              description = manifest.get("description")
+              if not is_non_empty_str(description) or len(description.encode("utf-16-le", "surrogatepass")) > 8192:
+                  errors.append(f"{display}: description must be 1–4096 characters")
+              if manifest.get("icon") != "icon.png":
+                  errors.append(f"{display}: icon must be icon.png")
+              size = check_orca_png(root, "icon.png", (128, 128), 256, errors, square=True)
+              cover = manifest.get("cover")
+              if not isinstance(cover, dict) or set(cover) != {"path", "alt"} or cover.get("path") != "cover.png" or not orca_alt(cover.get("alt")):
+                  errors.append(f"{display}: cover.png requires alt text of 1–160 characters")
+              size += check_orca_png(root, "cover.png", (800, 500), 1024, errors)
+              screenshots = manifest.get("screenshots")
+              names = set()
+              if not isinstance(screenshots, list) or len(screenshots) != 4:
+                  errors.append(f"{display}: four reviewed screenshots are required")
+              else:
+                  for screenshot in screenshots:
+                      name = screenshot.get("path") if isinstance(screenshot, dict) else None
+                      if not isinstance(name, str) or name not in ORCA_SCREENSHOTS or name in names:
+                          errors.append(f"{display}: screenshot path is unexpected or duplicated")
+                          continue
+                      names.add(name)
+                      if set(screenshot) - {"path", "alt", "caption", "theme"} or screenshot.get("theme") != ORCA_SCREENSHOTS[name] or not orca_alt(screenshot.get("alt")):
+                          errors.append(f"{display}: screenshot requires matching theme and alt text of 1–160 characters")
+                      size += check_orca_png(root, name, (1280, 800), 1536, errors)
+              if size > 8 * 1024 * 1024:
+                  errors.append(f"{display}: images exceed combined 8 MiB budget")
+              validate_orca_runtime(root, errors)
+
+              expected_contributes = {
+                  "mcpServers": [
+                      {"name": "thingweave-public", "url": "https://thingweave.com/mcp/public"},
+                      {"name": "thingweave", "url": "https://thingweave.com/mcp"},
+                  ],
+                  "commands": [{
+                      "id": "thingweave.openPlanningBoard",
+                      "title": "ThingWeave: Open Hardware Planning Board",
+                      "when": "workspace",
+                      "action": "workspace.openBoard",
+                  }],
+                  "newFiles": [{
+                      "id": "hardware-feasibility-brief",
+                      "title": "New Hardware Feasibility Brief",
+                      "extension": ".hardware-brief.md",
+                      "template": "templates/hardware-feasibility-brief.md",
+                  }],
+              }
+              expected_contributes["panels"] = [{
+                  "id": "studio", "title": "ThingWeave Studio",
+                  "icon": {"path": "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
+                           "viewBox": "0 0 24 24", "mode": "stroke"},
+                  "entry": "panel/index.html", "ui": "html", "whenHidden": "keep",
+              }]
+              expected_contributes["customEditors"] = [{
+                  "id": "hardware-brief-editor", "title": "Hardware Brief", "extensions": [".hardware-brief.md"],
+                  "entry": "editor/index.html", "priority": "default", "contentKind": "text", "frame": "isolated",
+              }]
+              if manifest.get("contributes") != expected_contributes:
+                  errors.append(f"{display}: expected only the ThingWeave HTTPS servers, board command, brief template, Studio panel, and brief editor")
+              check_file_exists(root, "templates/hardware-feasibility-brief.md", f"{display} (template)", errors)
+
+              if "author" in manifest:
+                  author = manifest["author"]
+                  if isinstance(author, dict):
+                      if not is_non_empty_str(author.get("name")):
+                          errors.append(f"{display}: 'author.name' must be a non-empty string")
+                  elif not is_non_empty_str(author):
+                      errors.append(f"{display}: 'author' must be an object or non-empty string")
+
+              if "homepage" in manifest:
+                  homepage = manifest["homepage"]
+                  if not is_non_empty_str(homepage) or not homepage.startswith(("https://", "http://")):
+                      errors.append(f"{display}: 'homepage' must be a valid HTTP(S) URL")
+
+              if "license" in manifest and not is_non_empty_str(manifest["license"]):
+                  errors.append(f"{display}: 'license' must be a non-empty string when present")
+
+              if "engines" in manifest:
+                  engines = manifest["engines"]
+                  if not isinstance(engines, dict) or not engines:
+                      errors.append(f"{display}: 'engines' must be a non-empty object when present")
+                  else:
+                      for engine_name, constraint in engines.items():
+                          if not is_non_empty_str(engine_name) or not is_non_empty_str(constraint):
+                              errors.append(
+                                  f"{display}: 'engines.{engine_name}' must be a non-empty version constraint string"
+                              )
+
+
+          def validate_cline(root: Path, errors: list[str]) -> None:
+              check_file_exists(root, "logo.png", "cline asset check", errors)
+              install_path = root / "llms-install.md"
+              if not install_path.is_file():
+                  errors.append("llms-install.md: required installation guide does not exist")
+                  return
+
+              content = install_path.read_text(encoding="utf-8")
+              blocks = list(FENCED_JSON_RE.finditer(content))
+              if not blocks:
+                  errors.append(
+                      "llms-install.md: expected at least one fenced ```json code block containing 'mcpServers'"
+                  )
+                  return
+
+              for idx, match in enumerate(blocks, start=1):
+                  block_text = match.group(1)
+                  start_line = content[: match.start()].count("\n") + 1
+                  try:
+                      parsed = json.loads(block_text)
+                  except json.JSONDecodeError as exc:
+                      errors.append(
+                          f"llms-install.md (json block #{idx} near line {start_line}): invalid JSON: {exc.msg}"
+                      )
+                      continue
+                  if not isinstance(parsed, dict):
+                      errors.append(
+                          f"llms-install.md (json block #{idx} near line {start_line}): expected a JSON object"
+                      )
+                      continue
+                  validate_mcp_servers_map(
+                      parsed.get("mcpServers"),
+                      f"llms-install.md (json block #{idx} near line {start_line})",
+                      errors,
+                  )
+
+
+          def parse_yaml_frontmatter(text: str, display: str, errors: list[str]) -> dict[str, str] | None:
+              lines = text.splitlines()
+              if not lines or lines[0].strip() != "---":
+                  errors.append(f"{display}: missing opening YAML frontmatter delimiter '---' on line 1")
+                  return None
+
+              closing_idx = None
+              for idx in range(1, len(lines)):
+                  if lines[idx].strip() == "---":
+                      closing_idx = idx
+                      break
+              if closing_idx is None:
+                  errors.append(f"{display}: missing closing YAML frontmatter delimiter '---'")
+                  return None
+
+              fm_lines = lines[1:closing_idx]
+              if not any(line.strip() and not line.strip().startswith("#") for line in fm_lines):
+                  errors.append(f"{display}: YAML frontmatter is empty")
+                  return None
+
+              parsed: dict[str, str] = {}
+              i = 0
+              while i < len(fm_lines):
+                  raw_line = fm_lines[i]
+                  stripped = raw_line.strip()
+                  line_no = i + 2
+                  if not stripped or stripped.startswith("#"):
+                      i += 1
+                      continue
+                  if raw_line[0] in (" ", "\t"):
+                      errors.append(
+                          f"{display}:{line_no}: unexpected indentation in YAML frontmatter"
+                      )
+                      return None
+
+                  match = YAML_KEY_RE.match(raw_line)
+                  if not match:
+                      errors.append(
+                          f"{display}:{line_no}: invalid YAML frontmatter entry '{raw_line}'"
+                      )
+                      return None
+
+                  key = match.group(1)
+                  val_raw = match.group(2).strip()
+                  if key in parsed:
+                      errors.append(f"{display}:{line_no}: duplicate YAML frontmatter key '{key}'")
+                      return None
+
+                  if val_raw in ("|", "|-", "|+", ">", ">-", ">+"):
+                      block_lines: list[str] = []
+                      i += 1
+                      while i < len(fm_lines):
+                          next_line = fm_lines[i]
+                          if not next_line.strip():
+                              block_lines.append("")
+                              i += 1
+                          elif next_line[0] in (" ", "\t"):
+                              block_lines.append(next_line.strip())
+                              i += 1
+                          else:
+                              break
+                      joiner = "\n" if val_raw.startswith("|") else " "
+                      parsed[key] = joiner.join(block_lines).strip()
+                      continue
+
+                  if val_raw.startswith(('"', "'")):
+                      quote = val_raw[0]
+                      if len(val_raw) < 2 or not val_raw.endswith(quote):
+                          errors.append(
+                              f"{display}:{line_no}: unclosed quoted string for key '{key}'"
+                          )
+                          return None
+                      parsed[key] = val_raw[1:-1].strip()
+                  elif val_raw in YAML_NULL_LITERALS or val_raw in ("[]", "{}"):
+                      parsed[key] = ""
+                  else:
+                      parsed[key] = val_raw
+                  i += 1
+
+              return parsed
+
+
+          def validate_skills(root: Path, errors: list[str]) -> None:
+              skills_dir = root / "skills"
+              if not skills_dir.is_dir():
+                  errors.append("skills/: required skills directory does not exist")
+                  return
+
+              skill_files = sorted(skills_dir.rglob("SKILL.md"))
+              if not skill_files:
+                  errors.append("skills/: no SKILL.md files found")
+                  return
+
+              for skill_file in skill_files:
+                  display = rel_str(skill_file, root)
+                  content = skill_file.read_text(encoding="utf-8")
+                  frontmatter = parse_yaml_frontmatter(content, display, errors)
+                  if frontmatter is None:
+                      continue
+                  for field in ("name", "description"):
+                      if not is_non_empty_str(frontmatter.get(field)):
+                          errors.append(
+                              f"{display}: YAML frontmatter must define a non-empty '{field}' field"
+                          )
+
+
+          def extract_link_target(raw: str) -> str:
+              target = raw.strip()
+              if target.startswith("<"):
+                  end = target.find(">")
+                  if end != -1:
+                      return target[1:end].strip()
+              # Strip optional title after whitespace: path "title" or path 'title'
+              parts = target.split(None, 1)
+              return parts[0] if parts else ""
+
+
+          def validate_markdown_links(root: Path, errors: list[str]) -> None:
+              candidates = [root / "README.md", root / "llms-install.md"]
+              if not (root / "README.md").is_file():
+                  errors.append("README.md: required README.md file does not exist")
+
+              for md_path in candidates:
+                  if not md_path.is_file():
+                      continue
+                  display = rel_str(md_path, root)
+                  content = md_path.read_text(encoding="utf-8")
+                  cleaned = FENCED_BLOCK_RE.sub("", content)
+                  cleaned = INLINE_CODE_RE.sub("", cleaned)
+
+                  for match in MD_LINK_RE.finditer(cleaned):
+                      target = extract_link_target(match.group(1))
+                      if not target or target.startswith("#"):
+                          continue
+                      if EXTERNAL_SCHEME_RE.match(target) or target.startswith("//"):
+                          continue
+                      path_only = unquote(target.split("#", 1)[0].split("?", 1)[0])
+                      if not path_only:
+                          continue
+                      resolved = resolve_within_root(root, md_path.parent, path_only)
+                      if resolved is None:
+                          errors.append(
+                              f"{display}: relative link '{target}' escapes repository root or is absolute"
+                          )
+                      elif not resolved.exists():
+                          errors.append(
+                              f"{display}: broken relative link '{target}' (resolved path does not exist)"
+                          )
+
+
+          def verify_plugin(plugin_type: str, root: Path) -> list[str]:
+              if plugin_type not in VALID_PLUGIN_TYPES:
+                  return [
+                      f"Unsupported plugin_type '{plugin_type}'. Expected one of: {', '.join(VALID_PLUGIN_TYPES)}"
+                  ]
+
+              for directory, dirs, names in os.walk(root, followlinks=False):
+                  dirs[:] = [d for d in dirs if d != '.git']
+                  if any((Path(directory) / n).is_symlink() for n in dirs + names):
+                      return ['Symlinks are not supported in plugin bundles']
+              errors: list[str] = []
+              if plugin_type == "cursor":
+                  validate_cursor(root, errors)
+                  validate_skills(root, errors)
+              elif plugin_type == "gemini":
+                  validate_gemini(root, errors)
+                  validate_skills(root, errors)
+              elif plugin_type == "orca":
+                  validate_orca(root, errors)
+              elif plugin_type == "cline":
+                  validate_cline(root, errors)
+
+              validate_markdown_links(root, errors)
+              return errors
+
+
+          def main(argv: list[str] | None = None) -> int:
+              parser = argparse.ArgumentParser(
+                  description="Verify a ThingWeave plugin repository."
+              )
+              parser.add_argument(
+                  "--plugin-type",
+                  default=os.environ.get("PLUGIN_TYPE", ""),
+                  help="Plugin type: cline, cursor, gemini, or orca",
+              )
+              parser.add_argument(
+                  "--root",
+                  default=".",
+                  help="Path to the plugin repository root (default: current directory)",
+              )
+              args = parser.parse_args(argv)
+
+              root = Path(args.root).resolve()
+              errors = verify_plugin(args.plugin_type, root)
+              if errors:
+                  print(
+                      f"Plugin verification failed for '{args.plugin_type}' ({len(errors)} error(s)):",
+                      file=sys.stderr,
+                  )
+                  for err in errors:
+                      print(f"  - {err}", file=sys.stderr)
+                  return 1
+
+              print(f"Plugin verification passed for '{args.plugin_type}' in {root}")
+              return 0
+
+
+          if __name__ == "__main__":
+              raise SystemExit(main())
+          VERIFY_PLUGIN_PY
