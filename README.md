@@ -1,10 +1,14 @@
 # ThingWeave for Orca
 
-Use your Orca agent to work with the hardware feasibility projects you authorize in ThingWeave. This plugin version is `0.4.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+Use your Orca agent to work with the hardware feasibility projects you authorize in ThingWeave. This plugin version is `0.5.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+
+## Open ThingWeave Studio
+
+Open **ThingWeave Studio** in the right sidebar to compare boards and sensors, build a draft bill of materials, or review radio and manufacturing readiness. Use **New Hardware Feasibility Brief** to create a visual .hardware-brief.md document. Switch to **Source** to edit the original Markdown. Studio keeps its draft in plugin-owned storage. Its tool connections continue to use the endpoints below.
 
 ## Connect a workspace
 
-1. Install and enable the plugin in Orca 1.4.276 or later.
+1. Install and enable the plugin in Orca 1.4.291 or later.
 2. In **Settings → MCP servers → From plugins**, enable **thingweave-public** for public guides and MCP Skills. Enable **thingweave** for the agent and workspace that need access to private projects.
 3. Follow Orca’s sign-in prompt. Sign in with Google (`openid email profile` only) and review the per-scope OAuth 2.1 permissions on the ThingWeave consent screen before approving:
    - `read` *(required)* — read connected projects, requirements, research, build plans, compute tasks (`compute_tasks_list`, `compute_task_get`), and approved attachments.
@@ -19,14 +23,16 @@ Use **ThingWeave: Open Hardware Planning Board** in the command palette to open 
 
 ## Endpoints & boundaries
 
-- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and the six public read-only guide and XIAO reference board tools.
+- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and eight public read-only tools covering guides, XIAO boards, DFRobot compatibility, and IoT telemetry stacks.
 - Your agent sends the inputs for the ThingWeave tools you invoke to that service.
-- **Public read-only MCP (no sign-in)**: `thingweave-public` connects to `https://thingweave.com/mcp/public` with `search_guides`, `get_guide`, `certification_path`, `hardware_stage_checklist`, `search_dev_boards`, and `get_dev_board_spec`. Orca discovers `thingweave-hardware-planning` here through `io.modelcontextprotocol/skills`.
+- **Public read-only MCP (no sign-in)**: `thingweave-public` connects to `https://thingweave.com/mcp/public` with `search_guides`, `get_guide`, `certification_path`, `hardware_stage_checklist`, `search_dev_boards`, `get_dev_board_spec`, `search_compatible_sensors`, and `recommend_iot_cloud_stack`. Orca discovers `thingweave-hardware-planning` here through `io.modelcontextprotocol/skills`.
 - **Explicit exclusions**: Formal quoting, parts procurement, manufacturing, payment, and engineering sign-off are explicitly out of scope (`payment.can_charge` is `false`).
 - Keep access limited to the agents and workspaces where you need it. To disconnect, disable the plugin in Orca or [revoke the agent authorization in ThingWeave](https://thingweave.com/oauth/grants).
 
 ## Resources
 
-[ThingWeave workspace](https://thingweave.com) · [Documentation](https://thingweave.com/docs) · [Privacy](https://thingweave.com/privacy) · [Terms](https://thingweave.com/terms) · [Support](mailto:privacy@thingweave.com)
+[ThingWeave workspace](https://thingweave.com) · [Documentation (English)](https://thingweave.com/docs) · [Privacy](https://thingweave.com/privacy) · [Terms](https://thingweave.com/terms) · [Support](mailto:privacy@thingweave.com)
+
+[Agent setup](https://thingweave.com/agent-setup) · [Agent setup guide (Markdown)](https://thingweave.com/agent-setup.md) · [Site and guide index](https://thingweave.com/llms.txt) · [ThingWeave skill](https://thingweave.com/SKILL.md)
 
 The plugin is free to use and distributed under the [MIT License](LICENSE).

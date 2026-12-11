@@ -3,8 +3,8 @@
   "manifestVersion": 2,
   "id": "thingweave",
   "name": "ThingWeave — Hardware Feasibility, BOM, FCC & Prototype Planning MCP",
-  "version": "0.4.0",
-  "description": "Hardware planning, feasibility & prototype workspace MCP for AI agents: hardware feasibility assessment, prototype stages checklist (PoC/EVT), Seeed XIAO 17-board & BLE/Wi-Fi MCU selection (ESP32/nRF52840/RP2040), sourced BOM / bill of materials drafting (CSV/Markdown), PCB design review checklist (DRC/Gerber pre-order check), FCC KDB 996369 pre-certified wireless module vs full RF certification path, NDA/NNN manufacturer IP protection, first 100 units small-batch manufacturing prep, cross-session project context, requirement versioning, decision log, and Colab/device simulation experiment tracking. 硬件立项可行性评估、硬件原型阶段清单、开发板/MCU选型(Seeed XIAO/ESP32/nRF52840/低功耗蓝牙)、BOM物料清单与规格书溯源、首次PCB打样审查清单(DRC/Gerber)、FCC无线模组预认证与合规认证路径、代工NDA/NNN保护与首100台小批量试产准备、AI Agent跨会话项目上下文/需求版本与决策日志/仿真校准实验MCP。Quoting, procurement, manufacturing, and engineering sign-off are out of scope.",
+  "version": "0.5.0",
+  "description": "Hardware planning, feasibility & prototype workspace MCP for AI agents: hardware feasibility assessment, prototype stages checklist (PoC/EVT), Seeed XIAO 17-board & BLE/Wi-Fi MCU selection (ESP32/nRF52840/RP2040), sourced BOM / bill of materials drafting (CSV/Markdown), PCB design review checklist (DRC/Gerber pre-order check), FCC KDB 996369 pre-certified wireless module vs full RF certification path, NDA/NNN manufacturer IP protection, first 100 units small-batch manufacturing prep, cross-session project context, requirement versioning, decision log, and Colab/device simulation experiment tracking. 硬件立项可行性评估、硬件原型阶段清单、开发板/MCU选型(Seeed XIAO/ESP32/nRF52840/低功耗蓝牙)、BOM物料清单与规格书溯源、首次PCB打样审查清单(DRC/Gerber)、FCC无线模组预认证与合规认证路径、代工NDA/NNN保护与首100台小批量试产准备、AI Agent跨会话项目上下文/需求版本与决策日志/仿真校准实验MCP。Quoting, procurement, manufacturing, and engineering sign-off are out of scope. ThingWeave Studio, .hardware-brief.md visual editor, DFRobot sensors, ThingsBoard IoT cloud. ThingWeave Studio 侧边栏工作台、.hardware-brief.md 可视化编辑器、DFRobot 传感器、ThingsBoard 物联网云。",
   "author": {
     "name": "ThingWeave",
     "url": "https://thingweave.com"
@@ -13,11 +13,74 @@
   "repository": "https://github.com/Brentbin/orca-plugin-thingweave",
   "license": "MIT",
   "icon": "icon.png",
-  "engines": {
-    "orca": ">=1.4.276"
+  "cover": {
+    "path": "cover.png",
+    "alt": "ThingWeave Studio sidebar with board and sensor compatibility, a bill of materials, and a hardware brief in Orca"
   },
-  "execution": "declarative",
+  "screenshots": [
+    {
+      "path": "screenshots/studio-workbench-dark.png",
+      "alt": "ThingWeave Studio boards, sensors, and IoT cloud pairing workbench alongside a hardware brief in Orca dark theme",
+      "caption": "Compare Seeed XIAO boards, DFRobot sensors, and IoT clouds with 3.3V/I2C compatibility checks (Dark)",
+      "theme": "dark"
+    },
+    {
+      "path": "screenshots/studio-workbench-light.png",
+      "alt": "ThingWeave Studio boards, sensors, and IoT cloud pairing workbench alongside a hardware brief in Orca light theme",
+      "caption": "Compare Seeed XIAO boards, DFRobot sensors, and IoT clouds with 3.3V/I2C compatibility checks (Light)",
+      "theme": "light"
+    },
+    {
+      "path": "screenshots/brief-editor-bom-dark.png",
+      "alt": "Lossless visual editor for .hardware-brief.md files with BOM table, PCB checklist, and FCC readiness in dark theme",
+      "caption": "Edit .hardware-brief.md visually with span-anchored lossless sync and FCC KDB 996369 checks (Dark)",
+      "theme": "dark"
+    },
+    {
+      "path": "screenshots/brief-editor-bom-light.png",
+      "alt": "Lossless visual editor for .hardware-brief.md files with BOM table, PCB checklist, and FCC readiness in light theme",
+      "caption": "Edit .hardware-brief.md visually with span-anchored lossless sync and FCC KDB 996369 checks (Light)",
+      "theme": "light"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "execution": "sandboxed-ui",
+  "pluginApi": 1,
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    }
+  ],
   "contributes": {
+    "panels": [
+      {
+        "id": "studio",
+        "title": "ThingWeave Studio",
+        "icon": {
+          "path": "M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
+          "viewBox": "0 0 24 24",
+          "mode": "stroke"
+        },
+        "entry": "panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "hardware-brief-editor",
+        "title": "Hardware Brief",
+        "extensions": [
+          ".hardware-brief.md"
+        ],
+        "entry": "editor/index.html",
+        "priority": "default",
+        "contentKind": "text",
+        "frame": "isolated"
+      }
+    ],
     "mcpServers": [
       {
         "name": "thingweave-public",
