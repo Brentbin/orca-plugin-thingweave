@@ -2,16 +2,17 @@
   "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
   "manifestVersion": 2,
   "id": "thingweave",
-  "publisher": "brentbin",
-  "name": "ThingWeave",
-  "version": "0.3.0",
-  "description": "Connect Orca agents to your ThingWeave hardware feasibility workspace. Resume authorized projects, review requirements and sourced research, draft BOMs, and track Topology 1 external compute experiments. Formal quoting, parts procurement, manufacturing, payment, and engineering sign-off are explicitly out of scope.",
+  "name": "ThingWeave — Hardware Feasibility, BOM, FCC & Prototype Planning MCP",
+  "version": "0.4.0",
+  "description": "Hardware planning, feasibility & prototype workspace MCP for AI agents: hardware feasibility assessment, prototype stages checklist (PoC/EVT), Seeed XIAO 17-board & BLE/Wi-Fi MCU selection (ESP32/nRF52840/RP2040), sourced BOM / bill of materials drafting (CSV/Markdown), PCB design review checklist (DRC/Gerber pre-order check), FCC KDB 996369 pre-certified wireless module vs full RF certification path, NDA/NNN manufacturer IP protection, first 100 units small-batch manufacturing prep, cross-session project context, requirement versioning, decision log, and Colab/device simulation experiment tracking. 硬件立项可行性评估、硬件原型阶段清单、开发板/MCU选型(Seeed XIAO/ESP32/nRF52840/低功耗蓝牙)、BOM物料清单与规格书溯源、首次PCB打样审查清单(DRC/Gerber)、FCC无线模组预认证与合规认证路径、代工NDA/NNN保护与首100台小批量试产准备、AI Agent跨会话项目上下文/需求版本与决策日志/仿真校准实验MCP。Quoting, procurement, manufacturing, and engineering sign-off are out of scope.",
   "author": {
     "name": "ThingWeave",
     "url": "https://thingweave.com"
   },
   "homepage": "https://thingweave.com",
+  "repository": "https://github.com/Brentbin/orca-plugin-thingweave",
   "license": "MIT",
+  "icon": "icon.png",
   "engines": {
     "orca": ">=1.4.276"
   },
@@ -19,8 +20,28 @@
   "contributes": {
     "mcpServers": [
       {
+        "name": "thingweave-public",
+        "url": "https://thingweave.com/mcp/public"
+      },
+      {
         "name": "thingweave",
         "url": "https://thingweave.com/mcp"
+      }
+    ],
+    "commands": [
+      {
+        "id": "thingweave.openPlanningBoard",
+        "title": "ThingWeave: Open Hardware Planning Board",
+        "when": "workspace",
+        "action": "workspace.openBoard"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "hardware-feasibility-brief",
+        "title": "New Hardware Feasibility Brief",
+        "extension": ".hardware-brief.md",
+        "template": "templates/hardware-feasibility-brief.md"
       }
     ]
   }
