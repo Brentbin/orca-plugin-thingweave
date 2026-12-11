@@ -1,7 +1,7 @@
-import { BOARDS, CLOUD_PROFILES, PARTNER_POLICIES, SENSORS, XIAO_ONLY_STAGE } from '../shared/catalog-data.ts'
+import { BOARDS, CLOUD_PROFILES, PARTNER_POLICIES, REGIONAL_POLICIES, SENSORS, XIAO_ONLY_STAGE } from '../shared/catalog-data.ts'
 import type { Board, Bus, CloudInput, Sensor } from '../shared/catalog-types.ts'
 import { disclosureUrl, evaluateBoardSensorCompatibility, evaluateCloud, i2cOverlap, matchesBoardQuery, matchesSensorQuery, sensorCautions } from '../shared/compatibility.ts'
-import { addItem, buildBrief, categories, fileStem, initialState, restoreState, serializeBomCsv, stages, storageKey } from '../shared/bom.ts'
+import { addItem, buildBrief, categories, fileStem, initialState, restoreState, serializeBomCsv, shippingCountries, stages, storageKey } from '../shared/bom.ts'
 import type { Item, StudioState } from '../shared/bom.ts'
 import { evaluateFcc, readinessCopy, readinessTasks, suggestedFccRadio } from '../shared/fcc.ts'
 import type { FccInput } from '../shared/fcc.ts'
@@ -306,6 +306,41 @@ function start(view: HTMLElement) {
     else fallback()
   }
 
+  function regionalSourcing() {
+    const card = create('section', undefined, 'card')
+    const countries = ['global', ...shippingCountries] as const
+    const names = new Intl.DisplayNames(language, { type: 'region' })
+    const destination = state.shippingCountry || 'global'
+    const country = picker(t('Shipping country', '收货国家或地区'), countries, destination,
+      value => update({ ...state, shippingCountry: value === 'global' ? '' : value }),
+      value => value === 'global' ? t('Global', '全球') : `${names.of(value)} (${value})`)
+    card.append(create('h3', t('Regional sourcing', '区域采购')), country)
+    if (destination !== 'global') {
+      const references = create('div', undefined, 'fields')
+      const vendors: Record<string,string> = { seeed: 'Seeed Studio', dfrobot: 'DFRobot', digikey: 'DigiKey' }
+      for (const policy of REGIONAL_POLICIES.filter(rule => rule.countries.includes(destination))) {
+        const row = create('article', undefined, 'card')
+        const money = (amount: number) => new Intl.NumberFormat(language, { style: 'currency', currency: policy.currency }).format(amount)
+        row.append(create('strong', `${vendors[policy.vendor] ?? policy.vendor} · ${t(policy.labelEn, policy.labelZh)}`))
+        row.append(create('p', policy.shipping === null ? t('Shipping fee varies by cart.', '运费按购物车确认。') :
+          t(`Reference shipping ${money(policy.shipping)}.`, `参考运费 ${money(policy.shipping)}。`), 'meta'))
+        if (policy.threshold !== null) row.append(create('p',t(`Eligible cart threshold ${money(policy.threshold)}.`, `符合条件的订单满 ${money(policy.threshold)} 免运。`), 'meta'))
+        if (policy.minimumOrder !== undefined) row.append(create('p', t(`Minimum order ${money(policy.minimumOrder)}.`, `最低订单金额 ${money(policy.minimumOrder)}。`), 'meta'))
+        if (policy.leadMin !== null && policy.leadMax !== null) {
+          const days = policy.leadMin === policy.leadMax ? String(policy.leadMax) : `${policy.leadMin}–${policy.leadMax}`
+          row.append(create('p', t(`Reference lead time ${days} calendar days.`, `参考交期 ${days} 个自然日。`), 'meta'))
+        }
+        row.append(link(policy.source, t('Delivery policy', '配送政策')))
+        references.append(row)
+      }
+      card.append(references)
+    }
+    card.append(create('p', t(
+      'Compare compatible parts in the same fulfillment group before splitting carts. Send this BOM, budget and lead-time target to your workspace agent for a whole-cart estimate.',
+      '拆单前比较同一配送组内的兼容器件。把 BOM、预算和目标交期交给工作区 Agent 计算整单参考费用。'), 'meta'))
+    return card
+  }
+
   function bom(section: HTMLElement) {
     const header = create('div', undefined, 'fields')
     header.append(field(t('Project name', '项目名称'), state.name, name => update({ ...state, name }, false)),
@@ -317,7 +352,7 @@ function start(view: HTMLElement) {
     exportActions.append(action(t('Export BOM CSV', '导出物料 CSV'), () => saveText(`${fileStem(state.name)}-bom.csv`, 'text/csv;charset=utf-8', serializeBomCsv(state.bom), onSave)),
       action(t('Save hardware brief', '保存硬件简报'), () => saveText(`${fileStem(state.name)}.hardware-brief.md`, 'text/markdown;charset=utf-8', buildBrief(state), onSave)),
       action(t('Copy workspace agent prompt', '复制工作区 Agent 提示词'), () => copyPrompt(promptFallback)))
-    section.append(header, exportActions, promptFallback,
+    section.append(header, regionalSourcing(), exportActions, promptFallback,
       create('p', t(`${state.bom.length} items · ${state.bom.reduce((sum, row) => sum + row.quantity, 0)} units`,
         `${state.bom.length} 项 · ${state.bom.reduce((sum, row) => sum + row.quantity, 0)} 件`), 'meta'))
     for (const item of state.bom) {

@@ -1,5 +1,19 @@
 export type Bus = 'i2c' | 'spi' | 'uart' | 'analog' | 'onewire' | 'gpio' | 'modbus' | 'rs485'
 export type Locale = 'en' | 'zh'
+export type RegionalPolicy = {
+  group: string
+  vendor: string
+  countries: readonly string[]
+  labelEn: string
+  labelZh: string
+  currency: string
+  shipping: number | null
+  threshold: number | null
+  minimumOrder?: number
+  leadMin: number | null
+  leadMax: number | null
+  source: string
+}
 export type Board = {
   id: string
   family: string
