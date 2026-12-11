@@ -1,6 +1,6 @@
 # ThingWeave for Orca
 
-Use your Orca agent to work with the hardware feasibility projects you authorize in ThingWeave. This plugin version is `0.5.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.6.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
 
 ## Open ThingWeave Studio
 

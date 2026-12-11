@@ -6,6 +6,8 @@ import { publicHttps } from './orca-types.ts'
 export const storageKey = 'thingweave.studio.state.v1'
 export const stages = ['idea', 'proof_of_concept', 'works_like', 'looks_like', 'engineering_prototype', 'first_100_units', 'restart_stalled_project'] as const
 export const categories = ['mcu', 'sensor', 'cloud', 'power', 'mechanical', 'other'] as const
+export const shippingCountries = ['US', 'DE', 'SG', 'JP', 'CN'] as const
+export type ShippingCountry = typeof shippingCountries[number]
 export type Item = { id: string; name: string; category: typeof categories[number]; quantity: number; reason: string; source: string; check: string }
 export type StudioState = {
   schemaVersion: 1
@@ -20,6 +22,7 @@ export type StudioState = {
   fcc: FccInput
   fccRadioOverridden?: boolean
   risks: string[]
+  shippingCountry?: ShippingCountry | ''
 }
 export const initialState: StudioState = {
   schemaVersion: 1, locale: 'auto', tab: 'workbench', name: '', goal: '', stage: 'idea', boardId: '', sensorIds: [], bom: [], fcc: defaultFcc, risks: [],
@@ -69,6 +72,7 @@ export function restoreState(value: unknown): StudioState {
   })
   return { ...initialState, name: text(data.name), goal: text(data.goal), stage: oneOf(data.stage, stages, 'idea'),
     boardId: text(data.boardId), sensorIds: list(data.sensorIds), bom, risks: list(data.risks),
+    shippingCountry: oneOf(text(data.shippingCountry).trim().toUpperCase(), [...shippingCountries, ''], ''),
     fccRadioOverridden: data.fccRadioOverridden === true,
     tab: oneOf(data.tab, ['workbench', 'bom', 'fcc', 'workspace'], 'workbench'),
     locale: oneOf(data.locale, ['auto', 'en', 'zh'], 'auto'),
@@ -111,7 +115,8 @@ export function buildBrief(state: StudioState): string {
   const rows = state.bom.map(item => '| ' + itemCells(item).map(encodeCell).join(' | ') + ' |')
   return [
     '# ' + (oneLine(state.name) || 'Hardware feasibility brief'), '',
-    '## Goal and prototype stage', '', '- ' + (oneLine(state.goal) || 'User and use case'), '- Stage: ' + state.stage, '',
+    '## Goal and prototype stage', '', '- ' + (oneLine(state.goal) || 'User and use case'), '- Stage: ' + state.stage,
+    ...(state.shippingCountry ? ['- Shipping country: ' + state.shippingCountry] : []), '',
     '## Candidate design and bill of materials', '',
     '| Part or development board | Reason to consider it | Manufacturer source | Check still needed |',
     '| --- | --- | --- | --- |', ...(rows.length ? rows : ['| | | | |']), '',
