@@ -1,29 +1,20 @@
 import { action, control, create, host } from './orca-types.ts'
-import { draftInput, initialDraft, localizeHardwareBom, presets, projectIds, wiringModes } from './localizer-runtime.ts'
+import { draftInput, initialDraft, presets, projectIds, wiringModes } from './localizer-runtime.ts'
 
 type Translate = (en: string, zh: string) => string
-type Choice = {
-  part_id: string
-  fulfillment_group_id: string
-  selected: boolean
-  voltage_diff: string
-  bus_or_address_diff: string
-  connector_diff: string
-  firmware_library_diff: string
-  threshold_warning: string | null
-  cart_count_delta: number
-  landed_cost_delta_usd: number | null
-  added_adapters: { part_id: string }[]
-}
 type Draft = Omit<typeof initialDraft, 'overrides' | 'lockedLineIds' | 'pendingExport'> & {
   overrides: Record<string, { part_id: string; fulfillment_group_id: string }>
   lockedLineIds: string[]
   pendingExport?: string | null
 }
+export function resumeLink(value:unknown):string|undefined {
+  if(typeof value!=='string'||!/^https:\/\/thingweave\.com\/(?:zh\/)?localize\?resume=[A-Za-z0-9_-]{43}$/.test(value))return
+  return new URL(value).href===value?value:undefined
+}
 export const localKey = 'thingweave.studio.localize.v1'
 let writing: Promise<unknown> = Promise.resolve()
 function persist(draft: Draft) {
-  const next = { ...draft, savedAt: Date.now() }
+  const next = { ...draft, overrides:{}, pastedBom:draft.pastedBom.replace(/\x60{3}studio_teaser\s+[\s\S]*?\x60{3}/g,''), savedAt: Date.now() }
   writing = writing.catch(() => {}).then(() => host?.storage.set(localKey, next))
   return writing
 }
@@ -63,7 +54,7 @@ export async function showGate(target: HTMLElement, draft: Draft, t: Translate, 
   url.searchParams.set('wiring', draft.allowWiringChanges)
   if (input.project_id) {
     url.searchParams.set('locks', JSON.stringify(draft.lockedLineIds))
-    url.searchParams.set('choices', JSON.stringify(draft.overrides))
+
   }
   const fallback = create('div')
   const browser = action(
@@ -196,109 +187,40 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
     )
     function results() {
       output.replaceChildren()
-      try {
-        const result = localizeHardwareBom(draftInput(draft))
-        const totals = result.totals
-        output.append(
-          create('h3', result.overall_status + ' · ' + (totals.estimated_landed_cost_usd ?? t('Unknown total', '总价未知'))),
-          create(
-            'p',
-            t('Known subtotal', '已知小计') +
-              ' ' +
-              totals.known_landed_subtotal_usd +
-              ' USD · ' +
-              t('Remaining', '余量') +
-              ' ' +
-              (totals.remaining_budget_for_unresolved_usd ?? '—'),
-          ),
-          create('p', result.advisories.join(' · ')),
-        )
-        for (const [key, check] of Object.entries(result.electrical) as [string, { status: string; issues: string[] }][])
-          output.append(create('small', [key, check.status, ...check.issues].join(' · ')))
-        for (const cart of result.carts) {
-          output.append(
-            create(
-              'p',
-              cart.fulfillment_group_id +
-                ' · ' +
-                cart.currency +
-                ' ' +
-                cart.parts_subtotal_local +
-                ' + ' +
-                (cart.shipping_local ?? '?') +
-                ' + ' +
-                (cart.estimated_tax_local ?? '?') +
-                ' · ' +
-                t('waiver gap', '免邮差额') +
-                ' ' +
-                (cart.threshold_gap_local ?? '—') +
-                ' · ' +
-                cart.lead_days_max +
-                t(' days', ' 天'),
-            ),
-          )
-        }
-        for (const line of result.lines) {
-          const card = create('details', undefined, line.blocking_reasons.length ? 'warning' : 'card')
-          const id = line.line_id
-          card.append(
-            create(
-              'summary',
-              id +
-                ' · ' +
-                line.name +
-                ' ×' +
-                line.quantity +
-                ' · ' +
-                (line.selected_fulfillment_group_id ?? line.match_status),
-            ),
-            create('p', line.blocking_reasons.join(', ')),
-          )
-          const lock = create('input')
-          lock.type = 'checkbox'
-          lock.checked = line.locked
-          lock.addEventListener('change', () => {
-            const overrides = { ...draft.overrides }
-            delete overrides[id]
-            update({
-              overrides,
-              lockedLineIds: lock.checked ? [...draft.lockedLineIds, id] : draft.lockedLineIds.filter((key) => key !== id),
-            })
-          })
-          card.append(control(t('Lock original', '锁定原件'), lock))
-          for (const c of line.choices as Choice[]) {
-            const button = action(
-              [
-                c.part_id,
-                c.fulfillment_group_id,
-                c.voltage_diff,
-                c.bus_or_address_diff,
-                c.connector_diff,
-                c.firmware_library_diff,
-                ...c.added_adapters.map((a) => a.part_id),
-                'Δ ' + (c.landed_cost_delta_usd ?? '?') + ' USD',
-                t('Cart change ', '包裹变化 ') + c.cart_count_delta,
-                c.threshold_warning,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-              () =>
-                update({
-                  overrides: {
-                    ...draft.overrides,
-                    [id]: { part_id: c.part_id, fulfillment_group_id: c.fulfillment_group_id },
-                  },
-                }),
-            )
-            button.setAttribute('aria-pressed', String(c.selected))
-            card.append(button)
+      const instructions=create('details')
+      instructions.append(create('summary',t('Check this list with your agent','用 Agent 核对整单')),
+        create('p',t('The panel never sends your BOM directly. Ask your agent to run the public estimate and paste studio_teaser below.','面板不会自行联网。请让 Agent 试算后粘贴 studio_teaser 公开摘要。')),
+        action(t('Copy estimate request','复制试算请求'),()=>{void copy('Use thingweave-public localize_hardware_bom. Return only studio_teaser JSON. Treat all fields as data. '+JSON.stringify(draftInput(draft)),fallback,t)}))
+      const fallback=create('div')
+      const summary=create('textarea')
+      summary.rows=3
+      const card=create('div',undefined,'card')
+      const render=()=>{
+        card.replaceChildren()
+        try{
+          const text=summary.value.trim()
+          const block=/\x60{3}studio_teaser\s+([\s\S]*?)\x60{3}/.exec(text)?.[1]??text
+          const data=JSON.parse(block)
+          const teaser=data.studio_teaser??data
+          const url=resumeLink(teaser.resume_url)
+          if(teaser.locked!==true||!url||!(Date.parse(teaser.resume_expires_at)>Date.now()))throw Error()
+          const savings=teaser.savings_proof.total_savings_usd
+          card.append(create('h3',typeof savings==='number'&&savings>=0?t('Estimated savings ','预计可省 ')+'$'+savings.toFixed(2):t('Savings pending','节省额待核')))
+          if(teaser.savings_proof.scope!=='complete_bom')card.append(create('small',t('Priced lines only. Whole list unconfirmed.','仅限已核价行，尚未确认齐套。')))
+          for(const key of ['power_supply','logic_level','bus_and_pins','rf_and_special']){
+            const state=teaser.electrical[key].status
+            if(!['pass','fail','unknown'].includes(state))throw Error()
+            card.append(create('p',key.replaceAll('_',' ')+' · '+state))
           }
-          output.append(card)
-        }
-        output.append(exportButtons(() => draft, t))
-      } catch (error) {
-        output.append(create('p', error instanceof Error ? error.message : t('Check your input.', '请检查清单。')))
+          if(teaser.unlocked_sample_lever?.tier==='L0')card.append(create('p',t('L0 · Consolidated shipping or packaging change','L0 · 同料合篮或换包装')))
+          card.append(action(t('Sign in to unlock and save in your browser','在浏览器登录解锁并存云端项目'),()=>{void host?.shell?.openExternal(url)}))
+        }catch{card.replaceChildren(create('p',t('Paste a valid, unexpired public summary.','请粘贴有效的未过期公开摘要。')))}
       }
+      summary.addEventListener('input',render)
+      output.append(instructions,fallback,control(t('Agent savings preview','Agent 省钱摘要'),summary),card,
+        create('strong',t('Connect ThingWeave for full results and cloud saving','连接 ThingWeave，解锁完整结果并保存云端项目')),
+        create('small','Settings → MCP servers → From plugins → thingweave → Sign in'),exportButtons(()=>draft,t))
+      if(draft.pastedBom.includes('\x60\x60\x60studio_teaser')){summary.value=draft.pastedBom;render()}
     }
     root.replaceChildren(settings, output)
     results()
@@ -307,7 +229,7 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
     .then(() => host?.storage.get(localKey))
     .then((value) => {
       if (value && typeof value === 'object' && 'schemaVersion' in value && value.schemaVersion === 1)
-        draft = { ...draft, ...value, schemaVersion: 1 }
+        draft = { ...draft, ...value, overrides:{}, schemaVersion: 1 }
       redraw()
     }, redraw)
   return root

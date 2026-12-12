@@ -1,6 +1,6 @@
 # ThingWeave for Orca
 
-Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Localize & Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.7.1`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Localize & Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.8.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
 
 ## Open ThingWeave Studio
 
@@ -25,7 +25,7 @@ Use **ThingWeave: Open Hardware Planning Board** in the command palette to open 
 
 ## Endpoints & boundaries
 
-- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and nine public read-only tools covering guides, XIAO boards, DFRobot compatibility, and IoT telemetry stacks.
+- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and nine public tools covering guides, XIAO boards, DFRobot compatibility, and IoT telemetry stacks.
 - Your agent sends the inputs for the ThingWeave tools you invoke to that service.
 - **Public read-only MCP (no sign-in)**: `thingweave-public` connects to `https://thingweave.com/mcp/public` with `search_guides`, `get_guide`, `certification_path`, `hardware_stage_checklist`, `search_dev_boards`, `get_dev_board_spec`, `search_compatible_sensors`, and `recommend_iot_cloud_stack`. Orca discovers `thingweave-hardware-planning` here through `io.modelcontextprotocol/skills`.
 - **Explicit exclusions**: Formal quoting, parts procurement, manufacturing, payment, and engineering sign-off are explicitly out of scope (`payment.can_charge` is `false`).
@@ -38,3 +38,5 @@ Use **ThingWeave: Open Hardware Planning Board** in the command palette to open 
 [Agent setup](https://thingweave.com/agent-setup) · [Agent setup guide (Markdown)](https://thingweave.com/agent-setup.md) · [Site and guide index](https://thingweave.com/llms.txt) · [ThingWeave skill](https://thingweave.com/SKILL.md)
 
 The plugin is free to use and distributed under the [MIT License](LICENSE).
+
+BOM 降本/整单预算/齐套核验/凑免邮/替代料号：先调用 `localize_hardware_bom`。 Public estimates include electrical diagnostics and estimated savings. Share the private 24-hour `resume_url` directly with the user. Never infer availability from the remaining budget. Sign in to unlock exact substitutions, wiring changes, batch carts and exports. On /mcp, project:write enables automatic project saving unless save_mode is none.
