@@ -1,8 +1,8 @@
-import { itemCells, restoreState, serializeBomCsv, storageKey } from '../shared/bom.ts'
-import type { Item } from '../shared/bom.ts'
+import { editorDraft, showGate } from '../shared/localizer-ui.ts'
+import { itemCells, restoreState, parseRowQuantity, storageKey } from '../shared/bom.ts'
 import { displayedCell, parseBrief } from '../shared/brief-markdown.ts'
 import { chooseLocale, translation } from '../shared/i18n.ts'
-import { action, control, create, host, saveText } from '../shared/orca-types.ts'
+import { action, control, create, host } from '../shared/orca-types.ts'
 import { startBriefEditorSession } from './sync.ts'
 
 const root = document.querySelector<HTMLElement>('#studio')
@@ -18,21 +18,22 @@ async function start(view: HTMLElement) {
   const notify = (message: string) => { status.textContent = message }
   function edit(editAction: Parameters<typeof doc.applyEdits>[0][number]) {
     const applied = doc.applyEdits([editAction])
+    if (editAction.kind === 'add') filter = ''
     if (applied && (editAction.kind === 'add' || editAction.kind === 'delete')) render()
     return applied
   }
 
-  function exportCsv() {
+  let filter = ''
+  const gate = create('div', undefined, 'fields')
+  function exportGate(format:string) {
     const table = parseBrief(doc.text).sections.find(section => section.kind === 'bom' && !section.duplicate)?.table
     if (!table || table.ambiguous) { notify(t('Use Source to review this BOM before exporting.', '导出前请在源文件中核对物料表。')); return }
-    const data = table.rows.map((row, index): Item => {
-      const [part, reason, source, check] = (table?.columns ?? []).map(column => displayedCell(column === null ? '' : row.cells[column]?.value ?? ''))
-      return { id: String(index), name: part, category: 'other', quantity: 1, reason, source, check }
+    const rows = table.rows.map(row => {
+      const [part, reason, source, check] = table.columns.map(column => displayedCell(column === null ? '' : row.cells[column]?.value ?? ''))
+      return [part,parseRowQuantity(reason),reason,source,check].join('\t')
     })
-    saveText('hardware-brief-bom.csv', 'text/csv;charset=utf-8', serializeBomCsv(data), result => notify(t(
-      result === 'saved' ? 'BOM saved.' : result === 'cancelled' ? 'Save cancelled.' : 'Save is unavailable.',
-      result === 'saved' ? '已导出物料清单。' : result === 'cancelled' ? '已取消保存。' : '无法保存。',
-    )))
+    const country = doc.text.match(/^- Shipping country: ([A-Z]{2})/m)?.[1] ?? ''
+    void showGate(gate,editorDraft(['Part\tQty\tReason\tSource\tCheck',...rows].join('\n'),country),t,format)
   }
 
   async function importDraft() {
@@ -67,8 +68,11 @@ async function start(view: HTMLElement) {
     const actions = create('div', undefined, 'actions')
     const importButton = action(t('Import Studio draft BOM', '导入工作台物料草稿'), () => { void importDraft() })
     importButton.disabled = doc.readOnly
-    actions.append(importButton, action(t('Export BOM CSV', '导出物料 CSV'), exportCsv))
-    header.append(actions)
+    actions.append(importButton,
+      action(t('DigiKey MyLists / BOM CSV', 'DigiKey MyLists / 物料 CSV'), () => exportGate('digikey_mylists')),
+      action('Fast Add TSV', () => exportGate('digikey_fastadd')),
+      action(t('Store carts','分店清单'), () => exportGate('store_carts')))
+    header.append(actions,gate)
     if (doc.readOnly) header.append(create('p', t('Read only', '只读'), 'badge'))
     const page = create('div', undefined, 'editor-stack')
     page.append(header)
@@ -146,6 +150,22 @@ async function start(view: HTMLElement) {
           }
           tbody.append(tr)
         })
+        if (table.rows.length >= 8) {
+          const search = create('input')
+          search.type = 'search'
+          search.value = filter
+          const applyFilter = () => {
+            filter = search.value
+            const term = filter.trim().toLowerCase()
+            for (const tr of tbody.rows) {
+              tr.hidden = !table.columns.slice(0,3).some(index => index !== null &&
+                tr.cells[index]?.querySelector('input')?.value.toLowerCase().includes(term))
+            }
+          }
+          search.addEventListener('input', applyFilter)
+          applyFilter()
+          card.append(control(t('Filter part, purpose or source', '筛选部件、用途或来源'),search))
+        }
         grid.append(thead, tbody)
         scroller.append(grid)
         card.append(scroller)

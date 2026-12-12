@@ -57,3 +57,8 @@ th, td { min-width: 8rem; padding: 5px; text-align: start; border-bottom: 1px so
   .workbench:has(.pair) { grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); }
   .pair { order: 0; position: sticky; top: 12px; }
 }
+
+details.warning { display: block; border-inline-start: 3px solid var(--orca-destructive); }
+details summary { cursor: pointer; overflow-wrap: anywhere; }
+details button { display: block; white-space: normal; overflow-wrap: anywhere; width: 100%; margin-top: 8px; text-align: start; }
+tr[hidden] { display: none; }

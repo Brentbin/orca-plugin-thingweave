@@ -1,7 +1,8 @@
+import { localizerPanel } from '../shared/localizer-ui.ts'
 import { BOARDS, CLOUD_PROFILES, PARTNER_POLICIES, REGIONAL_POLICIES, SENSORS, XIAO_ONLY_STAGE } from '../shared/catalog-data.ts'
 import type { Board, Bus, CloudInput, Sensor } from '../shared/catalog-types.ts'
 import { disclosureUrl, evaluateBoardSensorCompatibility, evaluateCloud, i2cOverlap, matchesBoardQuery, matchesSensorQuery, sensorCautions } from '../shared/compatibility.ts'
-import { addItem, buildBrief, categories, fileStem, initialState, restoreState, serializeBomCsv, shippingCountries, stages, storageKey } from '../shared/bom.ts'
+import { addItem, buildBrief, categories, fileStem, initialState, restoreState, shippingCountries, stages, storageKey } from '../shared/bom.ts'
 import type { Item, StudioState } from '../shared/bom.ts'
 import { evaluateFcc, readinessCopy, readinessTasks, suggestedFccRadio } from '../shared/fcc.ts'
 import type { FccInput } from '../shared/fcc.ts'
@@ -12,7 +13,7 @@ import { action, control, create, externalLink, host, saveText } from '../shared
 const root = document.querySelector<HTMLElement>('#studio')
 if (!root) throw new Error('Missing Studio root')
 
-const tabs = { workbench: ['Workbench', '配对'], bom: ['Draft BOM', '物料草稿'], fcc: ['Readiness', '就绪评估'], workspace: ['Workspace', '工作区'] } as const
+const tabs = { workbench: ['Workbench', '配对'], bom: ['Localize & Draft BOM', '本地化试算与草稿'], fcc: ['Readiness', '就绪评估'], workspace: ['Workspace', '工作区'] } as const
 const track = ['wifi', 'ble', 'cellular', 'lorawan', 'lora_p2p', 'ethernet', 'thread_matter', 'zigbee', 'none'] as const
 const modes = ['unspecified', 'managed_cloud', 'self_managed', 'local_lan_only', 'offline_standalone'] as const
 const regions = ['unspecified', 'north_america', 'eu', 'uk', 'apac', 'china_mainland', 'other'] as const
@@ -349,10 +350,10 @@ function start(view: HTMLElement) {
         stage => language === 'zh' ? stageZh[stages.indexOf(stage)] : display(stage)))
     const exportActions = create('div', undefined, 'actions')
     const promptFallback = create('div')
-    exportActions.append(action(t('Export BOM CSV', '导出物料 CSV'), () => saveText(`${fileStem(state.name)}-bom.csv`, 'text/csv;charset=utf-8', serializeBomCsv(state.bom), onSave)),
+    exportActions.append(
       action(t('Save hardware brief', '保存硬件简报'), () => saveText(`${fileStem(state.name)}.hardware-brief.md`, 'text/markdown;charset=utf-8', buildBrief(state), onSave)),
       action(t('Copy workspace agent prompt', '复制工作区 Agent 提示词'), () => copyPrompt(promptFallback)))
-    section.append(header, regionalSourcing(), exportActions, promptFallback,
+    section.append(header, localizerPanel(t,()=>buildBrief(state),state.shippingCountry || ""), regionalSourcing(), exportActions, promptFallback,
       create('p', t(`${state.bom.length} items · ${state.bom.reduce((sum, row) => sum + row.quantity, 0)} units`,
         `${state.bom.length} 项 · ${state.bom.reduce((sum, row) => sum + row.quantity, 0)} 件`), 'meta'))
     for (const item of state.bom) {
