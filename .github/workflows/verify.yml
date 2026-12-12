@@ -1,4 +1,4 @@
-# Embedded Python SHA-256: b7bb8f4b7dcd28401c4d3dbc29ccc3357d961621ae52d90f27d8c24820d2e3db
+# Embedded Python SHA-256: 80b305a23abc2cfbbd97e35c12fb367438cb74469cc91561a32995686de0eb89
 name: Verify plugin
 
 on:
@@ -199,7 +199,7 @@ jobs:
           ORCA_RUNTIME_FILES = frozenset({
               "editor/index.html", "editor/main.ts", "editor/sync.ts", "panel/index.html", "panel/main.ts",
               "shared/bom.ts", "shared/brief-markdown.ts", "shared/catalog-data.ts", "shared/catalog-types.ts",
-              "shared/compatibility.ts", "shared/fcc.ts", "shared/i18n.ts", "shared/orca-types.ts",
+              "shared/compatibility.ts", "shared/fcc.ts", "shared/i18n.ts", "shared/localizer-runtime.ts", "shared/localizer-ui.ts", "shared/orca-types.ts",
               "shared/prompt-builder.ts", "shared/studio.css",
           })
           ORCA_SCREENSHOTS = {
