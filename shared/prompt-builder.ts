@@ -12,7 +12,10 @@ export function buildAgentPrompt(state: StudioState, locale: Locale, pairing: re
     ...(pairing.length ? [zh ? '当前配对检查' : 'Current pairing checks', ...pairing.map(note => '- ' + note)] : []),
     `FCC KDB 996369 · ${fcc.route}`, ...fcc.risks.map(risk => '- ' + risk[zh ? 1 : 0]),
     ...fcc.missing.map(task => '- ' + readinessCopy[task][zh ? 1 : 0]),
-    zh ? '公开工具：hardware_stage_checklist、certification_path、search_dev_boards。' : 'Public tools: hardware_stage_checklist, certification_path, search_dev_boards.',
+    zh ? '公开工具：hardware_stage_checklist、certification_path、search_dev_boards、get_dev_board_spec、localize_hardware_bom。' : 'Public tools: hardware_stage_checklist, certification_path, search_dev_boards, get_dev_board_spec, localize_hardware_bom.',
+    ...(state.shippingCountry ? [zh
+      ? '请向开发板、传感器和整单工具传入 shipping_country="' + state.shippingCountry + '"，如已知还请传入 budget_usd 和 max_lead_days。'
+      : 'Pass shipping_country="' + state.shippingCountry + '" (plus budget_usd and max_lead_days if known) to board, sensor and BOM tools for regional sourcing estimates.'] : []),
     ...(wave1 ? [zh ? '传感器和物联网架构：search_compatible_sensors、recommend_iot_cloud_stack。'
       : 'Sensor and IoT architecture tools: search_compatible_sensors, recommend_iot_cloud_stack.'] : []),
     zh ? '项目授权后可使用 requirements_submit 或 build_plan_submit。采购、报价与合规签署不在此范围。'

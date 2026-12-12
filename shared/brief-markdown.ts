@@ -156,12 +156,13 @@ export function parseBrief(rawText: string): Brief {
     const end = sectionHeadings[index + 1]?.i ?? all.length
     const first = heading.i + 1
     const checks: Check[] = []
-    if (kind === 'pcb' || kind === 'wireless') {
+    const explicit = kind === 'evidence' || kind === 'goal'
+    if (explicit || kind === 'pcb' || kind === 'wireless') {
       for (let i = first; i < end; i++) {
         if (!visible[i]) continue
         const line = all[i]
         const match = /^( {0,3})([-+*][ \t]+(?:\[[ xX]\][ \t]+)?)(.+)$/.exec(line.text)
-        if (match) checks.push({ line, label: match[3], marker: {
+        if (match && (!explicit || /\[[ xX]\]/.test(match[2]))) checks.push({ line, label: match[3], marker: {
           start: line.start + match[1].length, end: line.start + match[1].length + match[2].length, value: match[2],
         } })
       }
@@ -205,6 +206,11 @@ export function editBrief(doc: Brief, edit: Edit): string {
   if (edit.kind === 'check') {
     const item = section.checks[edit.item]
     if (!item) return raw
+    if (section.kind === 'goal' || section.kind === 'evidence') {
+      const offset = item.marker.start + item.marker.value.indexOf('[') + 1
+      if (edit.checked === /[xX]/.test(raw[offset])) return raw
+      return patch(raw, { start: offset, end: offset + 1 }, edit.checked ? 'x' : ' ')
+    }
     const plain = item.marker.value.match(/^[-+*][ \t]+/)?.[0] ?? '- '
     return patch(raw, item.marker, plain + (edit.checked ? '[x] ' : '[ ] '))
   }

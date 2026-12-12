@@ -1,10 +1,12 @@
 # ThingWeave for Orca
 
-Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.6.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Localize & Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.7.0`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
 
 ## Open ThingWeave Studio
 
 Open **ThingWeave Studio** in the right sidebar to compare boards and sensors, build a draft bill of materials, or review radio and manufacturing readiness. Use **New Hardware Feasibility Brief** to create a visual .hardware-brief.md document. Switch to **Source** to edit the original Markdown. Studio keeps its draft in plugin-owned storage. Its tool connections continue to use the endpoints below.
+
+Use **Localize & Draft BOM** to compare a reference project or pasted parts list, check each store and review unknown prices. Local Markdown remains editable without signing in. For purchasing files, open the browser and sign in or copy the prompt for the authorized `thingweave` server. The browser takes pasted parts through the clipboard. No BOM text goes in the link.
 
 ## Connect a workspace
 
@@ -23,7 +25,7 @@ Use **ThingWeave: Open Hardware Planning Board** in the command palette to open 
 
 ## Endpoints & boundaries
 
-- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and eight public read-only tools covering guides, XIAO boards, DFRobot compatibility, and IoT telemetry stacks.
+- **Authenticated MCP**: `thingweave` connects to `https://thingweave.com/mcp` with OAuth for your scoped project tools (including all five Topology 1 compute tools: `compute_tasks_list`, `compute_task_get`, `compute_task_submit`, `compute_task_update`, `experiment_result_submit`) and nine public read-only tools covering guides, XIAO boards, DFRobot compatibility, and IoT telemetry stacks.
 - Your agent sends the inputs for the ThingWeave tools you invoke to that service.
 - **Public read-only MCP (no sign-in)**: `thingweave-public` connects to `https://thingweave.com/mcp/public` with `search_guides`, `get_guide`, `certification_path`, `hardware_stage_checklist`, `search_dev_boards`, `get_dev_board_spec`, `search_compatible_sensors`, and `recommend_iot_cloud_stack`. Orca discovers `thingweave-hardware-planning` here through `io.modelcontextprotocol/skills`.
 - **Explicit exclusions**: Formal quoting, parts procurement, manufacturing, payment, and engineering sign-off are explicitly out of scope (`payment.can_charge` is `false`).

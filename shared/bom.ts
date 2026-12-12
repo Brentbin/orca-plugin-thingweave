@@ -1,3 +1,4 @@
+export { parseRowQuantity } from './localizer-runtime.ts'
 import { encodeCell } from './brief-markdown.ts'
 import { defaultFcc } from './fcc.ts'
 import type { FccInput } from './fcc.ts'
