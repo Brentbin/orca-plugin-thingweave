@@ -325,7 +325,9 @@ function start(view: HTMLElement) {
         row.append(create('strong', `${vendors[policy.vendor] ?? policy.vendor} · ${t(policy.labelEn, policy.labelZh)}`))
         row.append(create('p', policy.shipping === null ? t('Shipping fee varies by cart.', '运费按购物车确认。') :
           t(`Reference shipping ${money(policy.shipping)}.`, `参考运费 ${money(policy.shipping)}。`), 'meta'))
-        if (policy.threshold !== null) row.append(create('p',t(`Eligible cart threshold ${money(policy.threshold)}.`, `符合条件的订单满 ${money(policy.threshold)} 免运。`), 'meta'))
+        if (policy.group === 'dfrobot_global_au') row.append(create('p',
+          t('Above USD 150 and up to 2 kg, confirm free express eligibility at checkout.', '超过 150 美元且不超过 2 kg 时，请在结账时确认快递免邮资格。'), 'meta'))
+        else if (policy.threshold !== null) row.append(create('p',t(`Eligible cart threshold ${money(policy.threshold)}.`, `符合条件的订单满 ${money(policy.threshold)} 免运。`), 'meta'))
         if (policy.minimumOrder !== undefined) row.append(create('p', t(`Minimum order ${money(policy.minimumOrder)}.`, `最低订单金额 ${money(policy.minimumOrder)}。`), 'meta'))
         if (policy.leadMin !== null && policy.leadMax !== null) {
           const days = policy.leadMin === policy.leadMax ? String(policy.leadMax) : `${policy.leadMin}–${policy.leadMax}`

@@ -2605,6 +2605,51 @@ export const PARTNER_POLICIES: readonly PartnerPolicy[] = [
 
 export const REGIONAL_POLICIES: readonly RegionalPolicy[] = [
   {
+    "group": "digikey_au_aud",
+    "vendor": "digikey",
+    "countries": [
+      "AU"
+    ],
+    "labelEn": "AUD CPT",
+    "labelZh": "澳元跨境快递",
+    "currency": "AUD",
+    "shipping": 24,
+    "threshold": 60,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://www.digikey.com.au/en/help-support/delivery-information/delivery-time-and-cost"
+  },
+  {
+    "group": "digikey_au_usd",
+    "vendor": "digikey",
+    "countries": [
+      "AU"
+    ],
+    "labelEn": "USD CPT",
+    "labelZh": "美元跨境快递",
+    "currency": "USD",
+    "shipping": 20,
+    "threshold": 50,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://www.digikey.com.au/en/help-support/delivery-information/delivery-time-and-cost"
+  },
+  {
+    "group": "digikey_de_usd",
+    "vendor": "digikey",
+    "countries": [
+      "DE"
+    ],
+    "labelEn": "USD Cross-Border",
+    "labelZh": "美元跨境快递",
+    "currency": "USD",
+    "shipping": 35,
+    "threshold": 90,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://www.digikey.de/en/help-support/delivery-information/delivery-time-and-cost"
+  },
+  {
     "group": "digikey_us_main",
     "vendor": "digikey",
     "countries": [
@@ -2799,6 +2844,21 @@ export const REGIONAL_POLICIES: readonly RegionalPolicy[] = [
     "leadMin": 3,
     "leadMax": 8,
     "source": "https://www.seeedstudio.com/blog/unlock-exclusive-membership-benefits-at-seeed-studio/"
+  },
+  {
+    "group": "dfrobot_global_au",
+    "vendor": "dfrobot",
+    "countries": [
+      "AU"
+    ],
+    "labelEn": "Global Express",
+    "labelZh": "全球快递",
+    "currency": "USD",
+    "shipping": null,
+    "threshold": 150,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://www.dfrobot.com/shipping"
   },
   {
     "group": "dfrobot_us",
