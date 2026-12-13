@@ -166,7 +166,7 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
       area.addEventListener('input', () => update({ pastedBom: area.value, overrides: {}, lockedLineIds: [] }, false))
       settings.append(control(t('Paste a BOM or hardware brief', '粘贴清单或硬件简报'), area))
     }
-    pick(t('Ship to', '收货国'), ['US', 'DE', 'SG', 'JP', 'CN'], draft.shippingCountry, (value) =>
+    pick(t('Ship to', '收货国'), ['US', 'DE', 'SG', 'JP', 'CN', 'AU'], draft.shippingCountry, (value) =>
       update({ shippingCountry: value, overrides: {} }),
     )
     for (const key of ['budgetUsd', 'maxLeadDays'] as const) {
