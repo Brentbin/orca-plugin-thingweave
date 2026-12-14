@@ -212,6 +212,18 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
             if(!['pass','fail','unknown'].includes(state))throw Error()
             card.append(create('p',key.replaceAll('_',' ')+' · '+state))
           }
+          const h = teaser.pcba?.headline_summary
+          if (teaser.pcba?.status === 'ok' && h && [h.boards, h.in_stock_count, h.group_count, h.short_count].every(Number.isInteger)) {
+            card.append(create('p', 'LCSC / JLCPCB · ' + h.boards + t(' boards · In stock ', ' 板 · 现货足量 ') + h.in_stock_count + '/' + h.group_count + t(' · Short ', ' · 缺料 ') + h.short_count))
+            if ([h.economic_fee_usd, h.standard_fee_usd].every(Number.isFinite))
+              card.append(create('small', t('Estimated feeder fees', '预计上料费') + ' (USD) · Economic $' + h.economic_fee_usd.toFixed(2) + ' · Standard $' + h.standard_fee_usd.toFixed(2)))
+          }
+          if (Array.isArray(teaser.risk_summary)) {
+            for (const risk of teaser.risk_summary.slice(0, 2)) {
+              if (Number.isInteger(risk?.line) && typeof risk.action === 'string')
+                card.append(create('p', t('Line ' + risk.line, '第 ' + risk.line + ' 行') + ' · ' + risk.action))
+            }
+          }
           if(teaser.unlocked_sample_lever?.tier==='L0')card.append(create('p',t('L0 · Consolidated shipping or packaging change','L0 · 同料合篮或换包装')))
           card.append(action(t('Sign in to unlock and save in your browser','在浏览器登录解锁并存云端项目'),()=>{void host?.shell?.openExternal(url)}))
         }catch{card.replaceChildren(create('p',t('Paste a valid, unexpired public summary.','请粘贴有效的未过期公开摘要。')))}
