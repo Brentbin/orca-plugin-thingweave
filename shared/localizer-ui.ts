@@ -33,7 +33,7 @@ async function copy(value: string, target: HTMLElement, t: Translate) {
   }
 }
 export function editorDraft(pastedBom: string, country: string): Draft {
-  return { ...initialDraft, sourceMode: 'pasted', pastedBom, shippingCountry: country || 'US' }
+  return { ...initialDraft, sourceMode: 'pasted', pastedBom, shippingCountry: country }
 }
 export async function showGate(target: HTMLElement, draft: Draft, t: Translate, format: string) {
   const snapshot = { ...draft, pendingExport: format }
@@ -121,7 +121,7 @@ export function exportButtons(draft: () => Draft, t: Translate) {
 
 export function localizerPanel(t: Translate, getBrief: () => string, country: string) {
   const root = create('div', undefined, 'fields')
-  let draft: Draft = { ...initialDraft, shippingCountry: country || 'US' }
+  let draft: Draft = { ...initialDraft, shippingCountry: country }
   const redraw = () => {
     const settings = create('div', undefined, 'fields')
     const output = create('div', undefined, 'fields')
@@ -134,7 +134,7 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
     function pick(label: string, options: readonly string[], selected: string, change: (v: string) => void) {
       const select = create('select')
       for (const value of options) {
-        const option = create('option', value)
+        const option = create('option', value || t('Unspecified', '未指定'))
         option.value = value
         select.append(option)
       }
@@ -166,7 +166,7 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
       area.addEventListener('input', () => update({ pastedBom: area.value, overrides: {}, lockedLineIds: [] }, false))
       settings.append(control(t('Paste a BOM or hardware brief', '粘贴清单或硬件简报'), area))
     }
-    pick(t('Ship to', '收货国'), ['US', 'DE', 'SG', 'JP', 'CN', 'AU'], draft.shippingCountry, (value) =>
+    pick(t('Ship to', '收货国'), ['', 'US', 'DE', 'SG', 'JP', 'CN', 'AU', 'GB', 'AE', 'SA'], draft.shippingCountry, (value) =>
       update({ shippingCountry: value, overrides: {} }),
     )
     for (const key of ['budgetUsd', 'maxLeadDays'] as const) {
@@ -219,7 +219,7 @@ export function localizerPanel(t: Translate, getBrief: () => string, country: st
               card.append(create('small', t('Estimated feeder fees', '预计上料费') + ' (USD) · Economic $' + h.economic_fee_usd.toFixed(2) + ' · Standard $' + h.standard_fee_usd.toFixed(2)))
           }
           if (Array.isArray(teaser.risk_summary)) {
-            for (const risk of teaser.risk_summary.slice(0, 2)) {
+            for (const risk of teaser.risk_summary) {
               if (Number.isInteger(risk?.line) && typeof risk.action === 'string')
                 card.append(create('p', t('Line ' + risk.line, '第 ' + risk.line + ' 行') + ' · ' + risk.action))
             }

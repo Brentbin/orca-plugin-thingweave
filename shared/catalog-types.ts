@@ -37,6 +37,15 @@ export type Board = {
   supportedLanguages: readonly string[]
   hasBatteryCharging: boolean
   lowPowerMode?: string
+  onboard?: {
+    sd_cs: number
+    user_led: number
+    pdm_clk: number
+    pdm_data: number
+    spi_note: string
+    source: string
+    datasheet: string
+  }
   pins: {
     i2c: readonly { sda: number; scl: number }[]
     uart: readonly { tx: number; rx: number }[]

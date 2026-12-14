@@ -156,6 +156,10 @@ function start(view: HTMLElement) {
       card.append(create('h3', board.name), create('p', `${board.microcontroller} · ${board.clockSpeed} · ${board.flashSize}`, 'meta'),
         create('p', board.connectivity.join(' · ') || t('No radio', '无无线连接')))
       if (board.builtinSensors.length) card.append(create('p', board.builtinSensors.join(' · '), 'meta'))
+      if (board.onboard) {
+        const pins = board.onboard
+        card.append(create('p', `microSD CS / USER_LED GPIO${pins.sd_cs} · PDM CLK ${pins.pdm_clk} / DATA ${pins.pdm_data}`, 'meta'))
+      }
       if (board.lowPowerMode) card.append(create('p', board.lowPowerMode, 'meta'))
       const buttons = create('div', undefined, 'actions')
       const select = action(t(state.boardId === board.id ? 'Board selected' : 'Pair board', state.boardId === board.id ? '已选板卡' : '配对板卡'), () => {

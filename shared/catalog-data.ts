@@ -458,14 +458,15 @@ export const BOARDS: readonly Board[] = [
     ],
     "builtinSensors": [
       "OV2640/OV3660 camera",
-      "Microphone"
+      "PDM Microphone"
     ],
     "features": [
       "USB-C",
       "Battery charging",
       "Boot button",
       "Reset button",
-      "User LED"
+      "User LED",
+      "microSD slot"
     ],
     "supportedLanguages": [
       "arduino",
@@ -556,6 +557,15 @@ export const BOARDS: readonly Board[] = [
         "D9 (MISO)",
         "D10 (MOSI)"
       ]
+    },
+    "onboard": {
+      "sd_cs": 21,
+      "user_led": 21,
+      "pdm_clk": 42,
+      "pdm_data": 41,
+      "spi_note": "Default Sense expansion microSD slot uses GPIO21 (shared with active-low USER_LED). Generic SPI CS and core SS do not select it.",
+      "source": "https://wiki.seeedstudio.com/xiao_esp32s3_pin_multiplexing/",
+      "datasheet": "https://files.seeedstudio.com/wiki/XIAO/Seeed_Studio_XIAO_ESP32-S3_Series_Datasheet-26.11.3.pdf"
     }
   },
   {
@@ -2604,6 +2614,36 @@ export const PARTNER_POLICIES: readonly PartnerPolicy[] = [
 ]
 
 export const REGIONAL_POLICIES: readonly RegionalPolicy[] = [
+  {
+    "group": "thepihut_gb",
+    "vendor": "thepihut",
+    "countries": [
+      "GB"
+    ],
+    "labelEn": "Royal Mail Tracked",
+    "labelZh": "英国皇家邮政追踪包裹",
+    "currency": "GBP",
+    "shipping": 3.99,
+    "threshold": null,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://thepihut.com/pages/delivery"
+  },
+  {
+    "group": "digikey_gb_gbp",
+    "vendor": "digikey",
+    "countries": [
+      "GB"
+    ],
+    "labelEn": "GBP DDP",
+    "labelZh": "英镑完税快递",
+    "currency": "GBP",
+    "shipping": 22,
+    "threshold": 65,
+    "leadMin": null,
+    "leadMax": null,
+    "source": "https://www.digikey.co.uk/en/help-support/delivery-information/delivery-time-and-cost"
+  },
   {
     "group": "digikey_au_aud",
     "vendor": "digikey",
