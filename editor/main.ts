@@ -1,4 +1,4 @@
-import { editorDraft, showGate } from '../shared/localizer-ui.ts'
+import { editorDraft, openEstimate, showGate } from '../shared/localizer-ui.ts'
 import { itemCells, restoreState, parseRowQuantity, storageKey } from '../shared/bom.ts'
 import { displayedCell, parseBrief } from '../shared/brief-markdown.ts'
 import { chooseLocale, translation } from '../shared/i18n.ts'
@@ -7,14 +7,13 @@ import { startBriefEditorSession } from './sync.ts'
 
 const root = document.querySelector<HTMLElement>('#studio')
 if (!root) throw new Error('Missing editor root')
-const locale = chooseLocale(host?.locale)
-const t = translation(locale)
-document.documentElement.lang = locale
+let t = translation(chooseLocale(host?.locale))
 const status = create('p', '', 'status')
 status.setAttribute('role', 'status')
 
 async function start(view: HTMLElement) {
   const doc = await startBriefEditorSession()
+  const preference = restoreState(await host?.storage.get(storageKey).catch(() => undefined)).locale
   const notify = (message: string) => { status.textContent = message }
   function edit(editAction: Parameters<typeof doc.applyEdits>[0][number]) {
     const applied = doc.applyEdits([editAction])
@@ -25,23 +24,33 @@ async function start(view: HTMLElement) {
 
   let filter = ''
   const gate = create('div', undefined, 'stack')
+  const estimate = create('div', undefined, 'stack')
   view.addEventListener('input', event => {
-    if (event.target instanceof HTMLInputElement && event.target.type !== 'search') gate.replaceChildren()
+    if (event.target instanceof HTMLInputElement && event.target.type !== 'search') {
+      gate.replaceChildren()
+      estimate.replaceChildren()
+    }
   })
-  function exportGate(format:string) {
+  function handoff(format?: string) {
     const table = parseBrief(doc.text).sections.find(section => section.kind === 'bom' && !section.duplicate)?.table
-    if (!table || table.ambiguous) { notify(t('Use Source to review this BOM before exporting.', '导出前请在源文件中核对物料表。')); return }
+    if (!table || table.ambiguous) { notify(t('Review this BOM in Source first.', '请先在源文件中核对物料表。')); return }
     const rows = table.rows.map(row => {
       const [part, reason, source, check] = table.columns.map(column => displayedCell(column === null ? '' : row.cells[column]?.value ?? ''))
-      return [part,parseRowQuantity(reason),reason,source,check].join('\t')
+      return [part, parseRowQuantity(reason), reason, source, check].join('\t')
     })
     const country = doc.text.match(/^- Shipping country: ([A-Z]{2})/m)?.[1] ?? ''
     const draft = editorDraft(['Part\tQty\tReason\tSource\tCheck', ...rows].join('\n'), country)
     if (!rows.length || rows.some(row => !row.split('\t')[0].trim()) || draft.shippingCountry !== country) {
-      notify(t('Check empty parts and the shipping country before export.', '请核对空白部件和收货地后再导出。'))
+      notify(t('Check empty parts and the shipping country.', '请核对空白部件和收货地。'))
       return
     }
-    void showGate(gate, draft, t, format, { kind: 'document' })
+    if (draft.pastedBom.length > 16000) {
+      notify(t('The list exceeds 16,000 characters.', '清单超过 16000 字符。'))
+      return
+    }
+    notify('')
+    if (format) void showGate(gate, draft, t, format, { kind: 'document' })
+    else openEstimate(draft, estimate, t)
   }
 
   async function importDraft() {
@@ -71,17 +80,26 @@ async function start(view: HTMLElement) {
 
   function render() {
     gate.replaceChildren()
+    estimate.replaceChildren()
     const projection = parseBrief(doc.text)
+    const heading = projection.sections.find(section => section.kind !== 'unknown' && !/^bom$/i.test(section.label))
+    const language = heading ? (/\p{Script=Han}/u.test(heading.label) ? 'zh' : 'en') : host?.locale
+    const locale = chooseLocale(language, preference)
+    document.documentElement.lang = locale
+    t = translation(locale)
     const header = create('header', undefined, 'page-header')
     header.append(create('h1', t('Hardware Brief', '硬件简报')), status)
     const actions = create('div', undefined, 'actions')
     const importButton = action(t('Import Studio draft BOM', '导入工作台物料草稿'), () => { void importDraft() })
     importButton.disabled = doc.readOnly
-    actions.append(importButton,
-      action(t('DigiKey MyLists / BOM CSV', 'DigiKey MyLists / 物料 CSV'), () => exportGate('digikey_mylists')),
-      action('Fast Add TSV', () => exportGate('digikey_fastadd')),
-      action(t('Store carts','分店清单'), () => exportGate('store_carts')))
-    header.append(actions,gate)
+    const web = action(t('Copy BOM and estimate on the web', '复制清单并在网页试算'), () => handoff())
+    web.className = 'primary'
+    actions.append(web, importButton,
+      action(t('DigiKey MyLists / BOM CSV', 'DigiKey MyLists / 物料 CSV'), () => handoff('digikey_mylists')),
+      action('Fast Add TSV', () => handoff('digikey_fastadd')),
+      action(t('Store carts','分店清单'), () => handoff('store_carts')))
+    header.append(actions, create('small', t('No sign-in needed for estimates. Paste the copied list on the web.',
+      '试算无需登录。打开后，请在网页粘贴复制的清单。')), estimate, gate)
     if (doc.readOnly) header.append(create('p', t('Read only', '只读'), 'badge'))
     const page = create('div', undefined, 'editor-stack')
     page.append(header)
@@ -147,7 +165,7 @@ async function start(view: HTMLElement) {
                 committedValue = value
               }
             })
-            td.append(input)
+            td.append(control(displayedCell(headerCell.value), input))
             tr.append(td)
           })
           const extra = row.cells.slice(table.header.cells.length)
