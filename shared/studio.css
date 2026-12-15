@@ -50,9 +50,25 @@ textarea { min-height: 8rem; resize: vertical; }
 .pair { order: -1; }
 .raw-text, pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--orca-font-mono, monospace); }
 .table-wrap { overflow-x: auto; }
+.table-wrap .control { font-size: inherit; }
+.table-wrap .control > span { display: none; }
 table { width: 100%; border-collapse: collapse; }
 th, td { min-width: 8rem; padding: 5px; text-align: start; border-bottom: 1px solid var(--orca-border); }
 .badge { border-radius: var(--orca-radius, 6px); color: var(--orca-accent-foreground); background: var(--orca-accent); padding: 4px 8px; }
+@media (max-width: 719px) {
+  .table-wrap table, .table-wrap tbody { display: block; }
+  .table-wrap thead { display: none; }
+  .table-wrap tbody tr:not([hidden]) {
+    display: grid;
+    gap: 6px;
+    padding: 10px 0;
+    border-top: 1px solid var(--orca-border);
+  }
+  .table-wrap td { min-width: 0; padding: 0; border: 0; }
+  .table-wrap .control { grid-template-columns: 26% minmax(0, 1fr); align-items: center; gap: 8px; }
+  .table-wrap .control > span { display: block; font-size: .88rem; }
+  .table-wrap td:has(button) { justify-self: end; }
+}
 @media (min-width: 720px) {
   .workbench:has(.pair) { grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr); }
   .pair { order: 0; position: sticky; top: 12px; }
@@ -95,7 +111,7 @@ tr[hidden] { display: none; }
 .estimate, .draft, .stack { min-width: 0; }
 .estimate button, .draft button, .card > button { justify-self: start; margin: 0; width: auto; text-align: center; }
 button { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
-.estimate .primary, .source-options [aria-pressed="true"] {
+button.primary, .source-options [aria-pressed="true"] {
   color: var(--orca-primary-foreground);
   background: var(--orca-primary);
   border-color: var(--orca-primary);
