@@ -7,7 +7,7 @@ import { publicHttps } from './orca-types.ts'
 export const storageKey = 'thingweave.studio.state.v1'
 export const stages = ['idea', 'proof_of_concept', 'works_like', 'looks_like', 'engineering_prototype', 'first_100_units', 'restart_stalled_project'] as const
 export const categories = ['mcu', 'sensor', 'cloud', 'power', 'mechanical', 'other'] as const
-export const shippingCountries = ['US', 'DE', 'SG', 'JP', 'CN', 'AU'] as const
+export const shippingCountries = ['US', 'DE', 'SG', 'JP', 'CN', 'AU', 'GB', 'AE', 'SA'] as const
 export type ShippingCountry = typeof shippingCountries[number]
 export type Item = { id: string; name: string; category: typeof categories[number]; quantity: number; reason: string; source: string; check: string }
 export type StudioState = {

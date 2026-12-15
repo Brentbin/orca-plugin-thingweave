@@ -62,3 +62,88 @@ details.warning { display: block; border-inline-start: 3px solid var(--orca-dest
 details summary { cursor: pointer; overflow-wrap: anywhere; }
 details button { display: block; white-space: normal; overflow-wrap: anywhere; width: 100%; margin-top: 8px; text-align: start; }
 tr[hidden] { display: none; }
+
+#studio { font-size: .94rem; overflow-wrap: anywhere; }
+#studio > .view, .stack, .card { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.stack, .surface, .short-fields, .draft-fields, .estimate-fields, .source-options, .current-list {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  align-content: start;
+  align-items: start;
+}
+.stack:empty, .warning-text:empty { display: none; }
+.surface, .current-list {
+  background: var(--orca-card);
+  color: var(--orca-card-foreground);
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius, 8px);
+  padding: 14px;
+}
+.current-list {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-inline-start: 3px solid var(--orca-primary);
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  gap: 4px;
+  padding: 10px 13px;
+}
+.current-list strong { max-height: 3.2em; overflow: auto; line-height: 1.45; }
+.current-list span { color: var(--orca-muted-foreground); font-size: .88rem; }
+.estimate, .draft, .stack { min-width: 0; }
+.estimate button, .draft button, .card > button { justify-self: start; margin: 0; width: auto; text-align: center; }
+button { overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.estimate .primary, .source-options [aria-pressed="true"] {
+  color: var(--orca-primary-foreground);
+  background: var(--orca-primary);
+  border-color: var(--orca-primary);
+}
+.estimate .primary { padding: .62em 1em; font-weight: 600; }
+.source-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.source-options button { width: 100%; padding: .5em .3em; font-size: .88rem; }
+.source-options button[aria-pressed="true"] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+  font-weight: 600;
+}
+.fold { border-block-start: 1px solid var(--orca-border); padding-top: 10px; font-size: .9rem; }
+.fold[open] > summary, .draft[open] > summary { margin-bottom: 12px; }
+.fold > small { display: block; margin-top: 8px; }
+summary { line-height: 1.5; font-weight: 550; }
+:where(button, input, select, textarea, summary) { scroll-margin-block: 110px 20px; }
+summary:focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 3px; }
+.confirm { padding: 12px; background: var(--orca-background); border: 1px solid var(--orca-border); border-radius: var(--orca-radius, 6px); }
+.preview-list { margin: 0; padding-inline-start: 20px; max-height: 12rem; overflow: auto; line-height: 1.55; }
+.estimate textarea { min-height: 4.4em; }
+.estimate pre { max-height: 12rem; overflow: auto; }
+.estimate small, .card small { line-height: 1.5; }
+.estimate .actions, .draft .actions { align-items: start; }
+.estimate .actions button { font-size: .9rem; }
+#studio > .page-header { align-items: center; }
+#studio > .page-header .control { display: flex; align-items: center; gap: 8px; }
+#studio > .page-header select { width: auto; }
+@media (max-width: 479px) {
+  .short-fields, .draft-fields, .estimate-fields, .view .fields { grid-template-columns: minmax(0, 1fr); }
+  #studio > .page-header h1 { font-size: 1.1rem; }
+  #studio > .page-header .control span { position: absolute; clip-path: inset(50%); }
+  #studio > nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #studio > nav button { padding-inline: 4px; font-size: .85rem; }
+  .estimate .primary { width: 100%; }
+  .source-options { display: flex; flex-wrap: wrap; }
+  .source-options button { flex: auto; width: auto; padding-inline: .5em; }
+  .surface { padding: 11px; }
+}
+@media (min-width: 480px) {
+  .short-fields, .draft-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .draft-fields > :first-child, .draft-fields > button { grid-column: 1 / -1; }
+  .current-list { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; }
+}
+@media (min-width: 800px) {
+  .estimate-fields { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .draft-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .draft-fields > :first-child { grid-column: auto; }
+  .estimate .fold .short-fields:has(input) { grid-template-columns: 1fr 1fr 1.5fr 1.5fr; }
+  .estimate .primary { min-width: 15rem; }
+}
