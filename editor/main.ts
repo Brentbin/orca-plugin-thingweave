@@ -24,7 +24,10 @@ async function start(view: HTMLElement) {
   }
 
   let filter = ''
-  const gate = create('div', undefined, 'fields')
+  const gate = create('div', undefined, 'stack')
+  view.addEventListener('input', event => {
+    if (event.target instanceof HTMLInputElement && event.target.type !== 'search') gate.replaceChildren()
+  })
   function exportGate(format:string) {
     const table = parseBrief(doc.text).sections.find(section => section.kind === 'bom' && !section.duplicate)?.table
     if (!table || table.ambiguous) { notify(t('Use Source to review this BOM before exporting.', '导出前请在源文件中核对物料表。')); return }
@@ -33,7 +36,12 @@ async function start(view: HTMLElement) {
       return [part,parseRowQuantity(reason),reason,source,check].join('\t')
     })
     const country = doc.text.match(/^- Shipping country: ([A-Z]{2})/m)?.[1] ?? ''
-    void showGate(gate,editorDraft(['Part\tQty\tReason\tSource\tCheck',...rows].join('\n'),country),t,format)
+    const draft = editorDraft(['Part\tQty\tReason\tSource\tCheck', ...rows].join('\n'), country)
+    if (!rows.length || rows.some(row => !row.split('\t')[0].trim()) || draft.shippingCountry !== country) {
+      notify(t('Check empty parts and the shipping country before export.', '请核对空白部件和收货地后再导出。'))
+      return
+    }
+    void showGate(gate, draft, t, format, { kind: 'document' })
   }
 
   async function importDraft() {
@@ -62,6 +70,7 @@ async function start(view: HTMLElement) {
   }
 
   function render() {
+    gate.replaceChildren()
     const projection = parseBrief(doc.text)
     const header = create('header', undefined, 'page-header')
     header.append(create('h1', t('Hardware Brief', '硬件简报')), status)
