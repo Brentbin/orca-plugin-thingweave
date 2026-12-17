@@ -1,14 +1,16 @@
-# ThingWeave for Orca
+# ThingWeave Studio for Orca
 
-Check cross-vendor electrical compatibility and plan regional BOM sourcing in Orca Studio. Choose the shipping country in Localize & Draft BOM to compare reference delivery policies, shipping thresholds and cart options before handing off to your workspace agent. This plugin version is `0.9.6`. It connects your agent to the hosted ThingWeave workspace through Model Context Protocol (MCP).
+Version `0.10.0` runs in Orca 1.4.291 and later. In the sidebar, choose **Quick Estimate** and paste a parts list or click an example to check compatibility and regional prices. This sends the list to ThingWeave’s public Model Context Protocol (MCP) endpoint. The latest unsigned estimate stays on this device. Sign in with edit access to save it as a cloud project.
 
-## Open ThingWeave Studio
+Open **All Projects** to edit requirements. Studio saves them after a short pause. Choose **Edit BOM**, then **Save & recalculate** to record a new estimate. Use **Has Workspace** to jump to linked workspaces. Project links stay on this machine.
 
-Open **ThingWeave Studio** in the right sidebar to compare boards and sensors, build a draft bill of materials, or review radio and manufacturing readiness. Use **New Hardware Feasibility Brief** to create a visual .hardware-brief.md document. Switch to **Source** to edit the original Markdown. Studio keeps its draft in plugin-owned storage. Its tool connections continue to use the endpoints below.
+## Permissions
 
-Use **Localize & Draft BOM** to compare a reference project or pasted parts list, check each store and review unknown prices. Local Markdown remains editable without signing in. For purchasing files, open the browser and sign in or copy the prompt for the authorized `thingweave` server. The browser takes pasted parts through the clipboard. No BOM text goes in the link.
+Studio runs a trusted Node.js worker under your local account. It uses plugin storage for project summaries, draft estimates, retries and workspace links. It reads workspace names and branches and opens a workspace when you click its folder. The browser returns to a temporary listener on 127.0.0.1. OAuth tokens use the system keyring. If secure storage is unavailable, tokens stay in memory until the worker stops. Sign out from the account menu to remove credentials and cached project summaries. Local links and pending edits are retained.
 
-## Connect a workspace
+Studio requests `read`, `project:write` and `offline_access`. Your agent has its own authorization.
+
+## Connect an agent
 
 1. Install and enable the plugin in Orca 1.4.291 or later.
 2. In **Settings → MCP servers → From plugins**, enable **thingweave-public** for public guides and MCP Skills. Enable **thingweave** for the agent and workspace that need access to private projects.
@@ -20,8 +22,6 @@ Use **Localize & Draft BOM** to compare a reference project or pasted parts list
    - `compute:write` *(optional)* — submit and update Topology 1 external compute/simulation/calibration tasks (`compute_task_submit`, `compute_task_update`) and structured experiment results (`experiment_result_submit`). ThingWeave never collects, stores, or proxies Google Colab OAuth tokens.
    - `offline_access` *(when requested)* — 5-minute access tokens, 30-day idle sliding refresh expiry, 90-day absolute maximum lifetime.
 4. Ask your agent to list the ThingWeave projects you have connected. A new account can show an empty list. After connecting a project, try “Summarize the requirements and open questions for this project.”
-
-Use **ThingWeave: Open Hardware Planning Board** in the command palette to open the Orca workspace board. Use **New Hardware Feasibility Brief** to start a `.hardware-brief.md` file from the included template.
 
 ## Endpoints & boundaries
 
@@ -38,5 +38,3 @@ Use **ThingWeave: Open Hardware Planning Board** in the command palette to open 
 [Agent setup](https://thingweave.com/agent-setup) · [Agent setup guide (Markdown)](https://thingweave.com/agent-setup.md) · [Site and guide index](https://thingweave.com/llms.txt) · [ThingWeave skill](https://thingweave.com/SKILL.md)
 
 The plugin is free to use and distributed under the [MIT License](LICENSE).
-
-BOM 降本/整单预算/齐套核验/凑免邮/替代料号：先调用 `localize_hardware_bom`。 Public estimates include electrical diagnostics and estimated savings. Share the private 24-hour `resume_url` directly with the user. Never infer availability from the remaining budget. Sign in to unlock exact substitutions, wiring changes, batch carts and exports. On /mcp, project:write enables automatic project saving unless save_mode is none.

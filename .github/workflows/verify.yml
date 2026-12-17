@@ -1,4 +1,4 @@
-# Embedded Python SHA-256: 80b305a23abc2cfbbd97e35c12fb367438cb74469cc91561a32995686de0eb89
+# Embedded Python SHA-256: 2c5a0fedf4ce0b61e62d5f99a3746c2124b9e25eb9fd685e5b3d229c1e8fe3f8
 name: Verify plugin
 
 on:
@@ -197,14 +197,23 @@ jobs:
 
 
           ORCA_RUNTIME_FILES = frozenset({
-              "editor/index.html", "editor/main.ts", "editor/sync.ts", "panel/index.html", "panel/main.ts",
-              "shared/bom.ts", "shared/brief-markdown.ts", "shared/catalog-data.ts", "shared/catalog-types.ts",
-              "shared/compatibility.ts", "shared/fcc.ts", "shared/i18n.ts", "shared/localizer-runtime.ts", "shared/localizer-ui.ts", "shared/orca-types.ts",
-              "shared/prompt-builder.ts", "shared/studio.css",
+              "panel/binding.ts",
+              "panel/index.html",
+              "panel/main.ts",
+              "shared/examples.ts",
+              "shared/i18n.ts",
+              "shared/localizer-runtime.ts",
+              "shared/protocol.ts",
+              "shared/studio.css",
+              "worker/auth.ts",
+              "worker/estimate.ts",
+              "worker/http-client.ts",
+              "worker/main.ts",
+              "worker/sync-engine.ts",
           })
           ORCA_SCREENSHOTS = {
-              "screenshots/brief-editor-bom-dark.png": "dark",
-              "screenshots/brief-editor-bom-light.png": "light",
+              "screenshots/studio-projects-dark.png": "dark",
+              "screenshots/studio-projects-light.png": "light",
               "screenshots/studio-workbench-dark.png": "dark",
               "screenshots/studio-workbench-light.png": "light",
           }
@@ -283,7 +292,19 @@ jobs:
                           errors.append(f"Orca frame '{name}': CSS @import is forbidden")
                   elif file.suffix == ".ts":
                       refs = FRAME_IMPORT.findall(source)
-                      if FORBIDDEN_FRAME_SOURCE.search(source):
+                      if name.startswith("worker/"):
+                          refs = [ref for ref in refs if ref not in {"node:http", "node:crypto", "orca/worker"}]
+                          if re.search(r"\b(?:require|eval|import)\s*\(|\bnew\s+Function\b|child_process|\b(?:WebSocket|XMLHttpRequest)\b", source):
+                              errors.append(f"Orca worker '{name}': forbidden worker API")
+                          if re.search(r"""https://(?!thingweave\.com(?=[/'"]))|http://(?!127\.0\.0\.1(?=[:/]))""", source, re.I):
+                              errors.append(f"Orca worker '{name}': unapproved URL")
+                          if re.search(r"""\b(?:access_token|refresh_token|accessToken|refreshToken)['"]?\s*[:=]\s*['"][^'"]+['"]|Bearer\s+[\w.-]{6,}""", source):
+                              errors.append(f"Orca worker '{name}': hardcoded credential")
+                          if re.search(r"\.listen\s*\(", source) and (name != "worker/auth.ts" or re.search(r"""\.listen\s*\((?!\s*0,\s*['"]127\.0\.0\.1['"]\s*,)""", source)):
+                              errors.append(f"Orca worker '{name}': loopback listener required")
+                          if name != "worker/http-client.ts" and re.search(r"\bfetch\b", source):
+                              errors.append(f"Orca worker '{name}': outbound calls must use the HTTP client")
+                      elif FORBIDDEN_FRAME_SOURCE.search(source):
                           errors.append(f"Orca frame '{name}': forbidden browser API")
                       if any(not ref.startswith(("./", "../")) or not ref.endswith(".ts") for ref in refs):
                           errors.append(f"Orca frame '{name}': imports must use relative .ts paths")
@@ -295,6 +316,8 @@ jobs:
                       if not resolved or resolved.relative_to(root).as_posix() not in ORCA_RUNTIME_FILES:
                           errors.append(f"Orca frame '{name}': resource is outside the approved frame inventory")
                           continue
+                      if not name.startswith("worker/") and resolved.relative_to(root).as_posix().startswith("worker/"):
+                          errors.append(f"Orca frame '{name}': worker import forbidden")
                       pending.append(resolved.relative_to(root).as_posix())
 
 
@@ -370,15 +393,17 @@ jobs:
               if version is not None and (not isinstance(version, str) or not SEMVER_RE.match(version)):
                   errors.append(f"{display}: 'version' must be a valid semantic version (e.g. 0.1.0)")
 
-              if manifest.get("execution") != "sandboxed-ui":
-                  errors.append(f"{display}: 'execution' must be sandboxed-ui")
+              if manifest.get("execution") != "trusted-worker":
+                  errors.append(f"{display}: 'execution' must be trusted-worker")
               if type(manifest.get("pluginApi")) is not int or manifest["pluginApi"] != 1:
                   errors.append(f"{display}: 'pluginApi' must be integer 1")
-              if manifest.get("capabilities") != [{"kind": "storage:own"}]:
-                  errors.append(f"{display}: only storage:own is permitted")
+              if manifest.get("main") != "worker/main.ts":
+                  errors.append(f"{display}: expected worker/main.ts")
+              if manifest.get("capabilities") != [{"kind": kind} for kind in ("storage:own", "secrets:own", "workspace:read", "workspace:write")]:
+                  errors.append(f"{display}: unexpected capabilities")
               if set(manifest) - {"$schema", "manifestVersion", "id", "name", "version", "description",
                                    "author", "homepage", "repository", "license", "icon", "cover", "screenshots",
-                                   "engines", "execution", "pluginApi", "capabilities", "contributes"}:
+                                   "engines", "execution", "main", "pluginApi", "capabilities", "contributes"}:
                   errors.append(f"{display}: unexpected manifest fields")
               constraint = manifest.get("engines")
               floor = re.fullmatch(r">=(\d+)\.(\d+)\.(\d+)", str(constraint.get("orca"))) if isinstance(constraint, dict) else None
@@ -417,18 +442,7 @@ jobs:
                       {"name": "thingweave-public", "url": "https://thingweave.com/mcp/public"},
                       {"name": "thingweave", "url": "https://thingweave.com/mcp"},
                   ],
-                  "commands": [{
-                      "id": "thingweave.openPlanningBoard",
-                      "title": "ThingWeave: Open Hardware Planning Board",
-                      "when": "workspace",
-                      "action": "workspace.openBoard",
-                  }],
-                  "newFiles": [{
-                      "id": "hardware-feasibility-brief",
-                      "title": "New Hardware Feasibility Brief",
-                      "extension": ".hardware-brief.md",
-                      "template": "templates/hardware-feasibility-brief.md",
-                  }],
+                  "events": [{"on": name} for name in ("workspace.changed", "workspace.created", "workspace.removed")],
               }
               expected_contributes["panels"] = [{
                   "id": "studio", "title": "ThingWeave Studio",
@@ -436,13 +450,8 @@ jobs:
                            "viewBox": "0 0 24 24", "mode": "stroke"},
                   "entry": "panel/index.html", "ui": "html", "whenHidden": "keep",
               }]
-              expected_contributes["customEditors"] = [{
-                  "id": "hardware-brief-editor", "title": "Hardware Brief", "extensions": [".hardware-brief.md"],
-                  "entry": "editor/index.html", "priority": "default", "contentKind": "text", "frame": "isolated",
-              }]
               if manifest.get("contributes") != expected_contributes:
-                  errors.append(f"{display}: expected only the ThingWeave HTTPS servers, board command, brief template, Studio panel, and brief editor")
-              check_file_exists(root, "templates/hardware-feasibility-brief.md", f"{display} (template)", errors)
+                  errors.append(f"{display}: unexpected contributions, expected ThingWeave HTTPS servers, Studio and workspace events")
 
               if "author" in manifest:
                   author = manifest["author"]

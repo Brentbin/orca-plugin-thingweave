@@ -1,0 +1,99 @@
+import type { Host, Requests } from '../shared/protocol.ts'
+import { authentication } from './auth.ts'
+import { createThingWeaveClient, mcp } from './http-client.ts'
+import { engine } from './sync-engine.ts'
+const credential =
+  /\bBearer\s+\S+|(?:[?&]code|access_token|refresh_token|code_verifier)=[^&\s]+|\b(?:ya29\.|1\/\/)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.[\w-]+/i
+function hasCredential(value: unknown) {
+  return credential.test(JSON.stringify(value) ?? '')
+}
+function sanitized<T>(value: T): T {
+  return JSON.parse(
+    JSON.stringify(value, (key, item) => {
+      if (/^(access_token|refresh_token|accessToken|refreshToken|code_verifier|authorization)$/i.test(key))
+        return undefined
+      return typeof item === 'string' && credential.test(item) ? '[redacted]' : item
+    }),
+  )
+}
+let stop: (() => void) | undefined
+export default async function activate(api: Host) {
+  const send = createThingWeaveClient()
+  let tail = Promise.resolve()
+  const serial = <T>(task: () => Promise<T>) => {
+    const result = tail.then(task)
+    tail = result.then(
+      () => {},
+      () => {},
+    )
+    return result
+  }
+  const auth = authentication(
+    api,
+    send,
+    async (action) => {
+      if (action !== 'cancel') await studio.clear()
+      if (action === 'login') {
+        await studio.refresh(true, true)
+      }
+      studio.notify()
+    },
+    Date.now,
+    serial,
+  )
+  const studio = engine(api, auth, mcp(send, auth.authorize))
+  stop = auth.close
+  await auth.init()
+  await studio.init()
+  const handle = <K extends keyof Requests>(name: K, fn: (input: Requests[K][0]) => Promise<Requests[K][1]>) =>
+    api.panels.handle(name, (input) =>
+      serial(async () => {
+        try {
+          if (name !== 'auth.completeManual' && hasCredential(input)) throw new Error()
+          return sanitized(await fn(input))
+        } catch (error) {
+          studio.fail(error)
+          if (name !== 'studio.snapshot') studio.notify()
+          throw new Error('Studio request failed')
+        }
+      }),
+    )
+  api.panels.handle('auth.begin', auth.begin)
+  handle('auth.signOut', async () => {
+    try {
+      await auth.logout()
+    } finally {
+      await studio.clear()
+      studio.notify()
+    }
+    return studio.snapshot()
+  })
+  handle('auth.completeManual', (v) => auth.complete(v.flowId, v.callbackUrl))
+  handle('studio.snapshot', async (v) => {
+    if (v?.refresh) await studio.refresh()
+    return studio.snapshot(true)
+  })
+  handle('projects.refresh', () => studio.refresh(true))
+  handle('project.create', studio.create)
+  handle('project.get', (v) => studio.detail(v.id, v.locale, v.snapshot))
+  handle('project.patch', studio.patch)
+  handle('project.estimateBom', studio.patch)
+  handle('project.setArchived', (v) => studio.archive(v.id, v.archived))
+  handle('project.resolveConflict', (v) => studio.resolve(v.id, v.keep))
+  handle('estimate.runQuick', studio.quick)
+  handle('estimate.claimDraft', studio.claim)
+  handle('workspace.link', (v) => studio.link(v.id, v.workspace))
+  handle('workspace.openLinked', studio.open)
+  handle('sync.flushQueue', studio.flush)
+  for (const event of ['workspace.created', 'workspace.removed', 'workspace.changed'] as const)
+    api.events.on(event, () =>
+      serial(async () => {
+        await studio.refresh()
+        studio.notify()
+      }),
+    )
+}
+export function deactivate() {
+  stop?.()
+  stop = undefined
+}
