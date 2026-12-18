@@ -1,7 +1,7 @@
 import type { Host, Requests } from '../shared/protocol.ts'
 import { authentication } from './auth.ts'
 import { createThingWeaveClient, mcp } from './http-client.ts'
-import { engine } from './sync-engine.ts'
+import { engine, injectProject } from './sync-engine.ts'
 const credential =
   /\bBearer\s+\S+|(?:[?&]code|access_token|refresh_token|code_verifier)=[^&\s]+|\b(?:ya29\.|1\/\/)[\w.-]+|\beyJ[\w-]+\.[\w-]+\.[\w-]+/i
 function hasCredential(value: unknown) {
@@ -41,11 +41,24 @@ export default async function activate(api: Host) {
     Date.now,
     serial,
   )
-  const studio = engine(api, auth, mcp(send, auth.authorize))
+  const studio = engine(api, auth, mcp(send, auth.authorize), send)
   stop = auth.close
   await auth.init()
   await studio.init()
-  const handle = <K extends keyof Requests>(name: K, fn: (input: Requests[K][0]) => Promise<Requests[K][1]>) =>
+  api.hooks?.on('agent.launch.before', (event, next) => {
+    let launch = event
+    try {
+      launch = injectProject(studio.bindings, event)
+    } catch {}
+    return next(launch)
+  })
+  api.storage.onDidChange?.(({ key }) => {
+    void serial(() => studio.storageChanged(key)).catch(() => {})
+  })
+  const handle = <K extends keyof Requests>(
+    name: K,
+    fn: (input: Requests[K][0]) => Promise<Requests[K][1]>,
+  ) =>
     api.panels.handle(name, (input) =>
       serial(async () => {
         try {
@@ -54,7 +67,11 @@ export default async function activate(api: Host) {
         } catch (error) {
           studio.fail(error)
           if (name !== 'studio.snapshot') studio.notify()
-          throw new Error('Studio request failed')
+          throw new Error(
+            error instanceof Error && error.message === 'pilot_capacity_limit'
+              ? error.message
+              : 'Studio request failed',
+          )
         }
       }),
     )
@@ -83,13 +100,25 @@ export default async function activate(api: Host) {
   handle('project.resolveConflict', (v) => studio.resolve(v.id, v.keep))
   handle('estimate.runQuick', studio.quick)
   handle('estimate.claimDraft', studio.claim)
+  handle('project.moveToTrash', studio.moveToTrash)
+  handle('project.restore', studio.restore)
+  handle('project.purge', studio.purge)
+  handle('projects.emptyTrash', studio.emptyTrash)
+  handle('project.rename', studio.rename)
+  handle('workspace.createAndLink', studio.createAndLink)
+  handle('workspace.listTerminals', studio.listTerminals)
+  handle('agent.dispatch', studio.dispatch)
+  handle('bom.syncToRepo', studio.syncToRepo)
   handle('workspace.link', (v) => studio.link(v.id, v.workspace))
   handle('workspace.openLinked', studio.open)
   handle('sync.flushQueue', studio.flush)
   for (const event of ['workspace.created', 'workspace.removed', 'workspace.changed'] as const)
-    api.events.on(event, () =>
+    api.events.on(event, (payload) =>
       serial(async () => {
-        await studio.refresh()
+        await studio.workspaceChanged(
+          event === 'workspace.removed' ? payload?.workspaceId : undefined,
+          payload?.context?.workspaceId,
+        )
         studio.notify()
       }),
     )

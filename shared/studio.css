@@ -10,7 +10,8 @@
   --on: var(--orca-primary-foreground, #fff);
   --ok: #16734f;
   --warning: #965512;
-  font: 13px/1.5 var(--orca-font-sans, -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif);
+  font: 13px/1.5
+    var(--orca-font-sans, -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif);
   color: var(--ink);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
@@ -832,5 +833,175 @@ dialog::backdrop {
   * {
     animation: none !important;
     transition: none !important;
+  }
+}
+.row.focused {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.more {
+  padding: 2px 5px;
+  font-size: 16px;
+  letter-spacing: 1px;
+}
+.follow,
+.toast,
+.trashRow,
+.localTools,
+.wsModes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.follow {
+  height: 32px;
+  padding: 0 var(--g);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+  font-size: 12px;
+}
+.follow span,
+.toast span,
+.trashInfo {
+  flex: 1;
+}
+.follow button,
+.toast button,
+.trashRow button {
+  flex: none;
+}
+.follow button {
+  padding: 3px 5px;
+}
+.toast {
+  position: fixed;
+  z-index: 4;
+  bottom: 10px;
+  inset-inline: 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--edge);
+  background: var(--bg);
+  border-radius: 9px;
+  box-shadow: 0 3px 18px #0002;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.trashRow {
+  padding: 9px var(--g);
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12px;
+}
+.trashInfo {
+  display: grid;
+  gap: 3px;
+}
+.trashInfo strong {
+  font-size: 13px;
+}
+.trashRow button {
+  padding: 4px 6px;
+}
+.danger {
+  color: light-dark(#b42318, #ff918b);
+}
+.emptyTrash {
+  margin: 6px var(--g);
+  font-size: 12px;
+}
+.confirm {
+  color: #fff;
+  background: #b42318;
+}
+.confirm:hover {
+  background: #941d14;
+}
+dialog > * + *,
+.field > * {
+  margin-top: 10px;
+}
+dialog strong {
+  overflow-wrap: anywhere;
+}
+.form,
+.field {
+  display: grid;
+  gap: 10px;
+}
+.field {
+  font-size: 12px;
+  color: var(--muted);
+  gap: 5px;
+}
+.field > *,
+dialog textarea,
+dialog input.wide {
+  margin-top: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+  background: var(--bg);
+  border-radius: 6px;
+  width: 100%;
+  font-size: 13px;
+}
+.wsModes {
+  background: var(--soft);
+  border-radius: 7px;
+  padding: 3px;
+  gap: 1px;
+}
+.wsModes button {
+  flex: 1;
+  white-space: nowrap;
+  font-size: 12px;
+  padding: 5px 0;
+}
+.wsModes [aria-pressed='true'] {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: 0 1px 3px #0001;
+}
+.localTools {
+  flex-wrap: wrap;
+}
+.localTools button {
+  font-size: 12px;
+  padding: 5px 7px;
+  color: var(--accent);
+}
+.localTools button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.updated,
+.reflow .summary ul {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 10%, var(--bg));
+}
+.reflow .summary ul {
+  border-inline-start: 3px solid var(--warning);
+  padding-block: 5px;
+}
+@media (width<380px) {
+  .trashRow {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px;
+  }
+  .trashInfo {
+    grid-column: 1/-1;
+    display: flex;
+    justify-content: space-between;
+  }
+  .trashInfo .muted {
+    flex: none;
+  }
+  .trashRow button {
+    justify-self: start;
+  }
+  .localTools button {
+    font-size: 11.5px;
+    padding-inline: 5px;
   }
 }

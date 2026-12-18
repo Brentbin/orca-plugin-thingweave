@@ -1,4 +1,4 @@
-# Embedded Python SHA-256: 2c5a0fedf4ce0b61e62d5f99a3746c2124b9e25eb9fd685e5b3d229c1e8fe3f8
+# Embedded Python SHA-256: 58024ca700e00230d11e8edd6a9aa8fa2b1da1f901bb21965ca253525ebb4bb8
 name: Verify plugin
 
 on:
@@ -293,6 +293,8 @@ jobs:
                   elif file.suffix == ".ts":
                       refs = FRAME_IMPORT.findall(source)
                       if name.startswith("worker/"):
+                          if name == "worker/sync-engine.ts":
+                              refs = [ref for ref in refs if ref not in {"node:fs/promises", "node:path"}]
                           refs = [ref for ref in refs if ref not in {"node:http", "node:crypto", "orca/worker"}]
                           if re.search(r"\b(?:require|eval|import)\s*\(|\bnew\s+Function\b|child_process|\b(?:WebSocket|XMLHttpRequest)\b", source):
                               errors.append(f"Orca worker '{name}': forbidden worker API")
@@ -399,7 +401,7 @@ jobs:
                   errors.append(f"{display}: 'pluginApi' must be integer 1")
               if manifest.get("main") != "worker/main.ts":
                   errors.append(f"{display}: expected worker/main.ts")
-              if manifest.get("capabilities") != [{"kind": kind} for kind in ("storage:own", "secrets:own", "workspace:read", "workspace:write")]:
+              if manifest.get("capabilities") != [{"kind": kind} for kind in ("storage:own", "secrets:own", "workspace:read", "workspace:write", "workspace:create", "agent:launch", "terminal:send")]:
                   errors.append(f"{display}: unexpected capabilities")
               if set(manifest) - {"$schema", "manifestVersion", "id", "name", "version", "description",
                                    "author", "homepage", "repository", "license", "icon", "cover", "screenshots",
@@ -438,6 +440,7 @@ jobs:
               validate_orca_runtime(root, errors)
 
               expected_contributes = {
+                  "hooks": [{"event": "agent.launch.before"}],
                   "mcpServers": [
                       {"name": "thingweave-public", "url": "https://thingweave.com/mcp/public"},
                       {"name": "thingweave", "url": "https://thingweave.com/mcp"},

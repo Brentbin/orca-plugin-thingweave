@@ -1,5 +1,9 @@
 import {
   blank,
+  agents,
+  type AgentKind,
+  type Dispatch,
+  type TaskIntent,
   visibleProjects,
   type Fields,
   type Locale,
@@ -190,7 +194,22 @@ function picker(p: Project) {
   }
   search.oninput = filter
   filter()
-  modal.append(search, options)
+  const tabs = group('wsModes')
+  const content = group('form', search, options)
+  if (!p.workspace) {
+    const existing = button(t('ws.modeExisting'), () => choose(false))
+    const create = button(t('ws.modeCreate'), () => choose(true))
+    function choose(next: boolean) {
+      existing.setAttribute('aria-pressed', String(!next))
+      create.setAttribute('aria-pressed', String(next))
+      if (next) content.replaceChildren(createWorkspace(p, modal))
+      else content.replaceChildren(search, options)
+    }
+    tabs.append(existing, create)
+    choose(false)
+    modal.append(tabs)
+  }
+  modal.append(content)
   if (p.workspace) modal.append(button(t('ws.unbind'), () => bind(null)))
   search.focus()
 }
@@ -227,39 +246,421 @@ function folder(p: Project, detail = false) {
     icon('chevronDown', t('ws.manage'), () => picker(p), 'wsManage'),
   )
 }
-function webButton(p: Project) {
-  return icon('web', t('row.openWeb'), () => projectWeb(p.id), 'webBtn')
+let toast: HTMLDivElement | undefined
+let timeout: ReturnType<typeof setTimeout>
+function notice(message: string, undo?: () => unknown) {
+  toast?.remove()
+  clearTimeout(timeout)
+  toast = group('toast', label(message, ''))
+  toast.setAttribute('role', 'status')
+  if (undo)
+    toast.append(
+      button(
+        t('action.undo'),
+        () => {
+          toast?.remove()
+          return undo()
+        },
+        'outline',
+      ),
+    )
+  toast.append(icon('close', t('close'), () => toast?.remove()))
+  document.body.append(toast)
+  timeout = setTimeout(() => toast?.remove(), undo ? 12000 : 5000)
+}
+async function copyText(text: string, message: Key) {
+  try {
+    await navigator.clipboard.writeText(text)
+    notice(t(message))
+  } catch {
+    const modal = popup(t('dispatch.manual'))
+    const field = el('textarea', 'wide')
+    field.readOnly = true
+    field.rows = 10
+    field.value = text
+    modal.append(field)
+    field.select()
+  }
+}
+function agentSelect() {
+  return select(
+    agents.map((a) => [a, a]),
+    state.preferredAgent,
+    'ws.createAgentLabel',
+    () => {},
+  )
+}
+function field(key: Key, input: HTMLElement) {
+  const label = el('label', 'field', t(key))
+  label.append(input)
+  return label
+}
+function createWorkspace(p: Project, modal: HTMLDialogElement) {
+  const repos = state.gitProjects
+  const box = group('form')
+  const copy = button(
+    t('dispatch.submitCopy'),
+    async () => {
+      const result = await rpc('agent.dispatch', {
+        projectId: p.id,
+        locale,
+        intent: 'firmware_pins',
+        mode: 'copy',
+      })
+      modal.close()
+      await copyText(result.prompt, 'dispatch.copiedToast')
+    },
+    'outline',
+  )
+  if (!state.capabilities.canCreateWorkspace || !repos.length) {
+    box.append(
+      label(t(!state.capabilities.canCreateWorkspace ? 'ws.createUnavailable' : 'ws.createRepoEmpty')),
+      copy,
+    )
+    return box
+  }
+  const repo = select(
+    repos.map((r) => [r.id, r.name]),
+    repos[0].id,
+    'ws.createRepoLabel',
+    () => {},
+  )
+  const branch = el('input')
+  branch.maxLength = 64
+  branch.placeholder = t('ws.createBranchPlaceholder')
+  const slug = p.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .slice(0, 29)
+    .replace(/^-|-$/g, '')
+  branch.value = 'hw-' + (slug || p.id.slice(0, 8))
+  const agent = agentSelect()
+  const submit = button(
+    t('ws.createSubmit'),
+    async () => {
+      if (
+        !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/.test(branch.value) ||
+        /\.\.|\/\.|\/\/|\.lock(?:\/|$)|[./]$/.test(branch.value)
+      ) {
+        branch.setCustomValidity(t('ws.invalidBranch'))
+        branch.reportValidity()
+        return
+      }
+      submit.disabled = true
+      try {
+        const result = await rpc('workspace.createAndLink', {
+          projectId: p.id,
+          gitProjectId: repo.value,
+          name: branch.value,
+          agent: agent.value as AgentKind,
+          intent: 'firmware_pins',
+          locale,
+        })
+        if ('fallbackPrompt' in result) {
+          box.append(label(t('ws.createUnavailable'), 'warn'), copy)
+          return
+        }
+        modal.close()
+        apply(result.snapshot)
+        notice(t('ws.createdToast', { name: branch.value, agent: agent.value }))
+      } catch {
+        box.append(label(t('ws.createUnavailable'), 'warn'), copy)
+      }
+    },
+    'filled',
+  )
+  branch.oninput = () => branch.setCustomValidity('')
+  box.append(
+    field('ws.createRepoLabel', repo),
+    field('ws.createBranchLabel', branch),
+    field('ws.createAgentLabel', agent),
+    submit,
+  )
+  return box
+}
+async function dispatch(p: Project) {
+  const modal = popup(t('dispatch.title'))
+  const workspace = linked(p)
+  const options = group('form')
+  const intent = select(
+    [
+      ['firmware_pins', t('dispatch.intentFirmware')],
+      ['wiring_safety', t('dispatch.intentWiring')],
+      ['enclosure_fit', t('dispatch.intentEnclosure')],
+      ['custom', t('dispatch.intentCustom')],
+    ],
+    'firmware_pins',
+    'dispatch.intentLabel',
+    () => {},
+  )
+  const note = el('textarea', 'wide')
+  note.placeholder = t('dispatch.customPlaceholder')
+  note.rows = 3
+  note.maxLength = 1200
+  const modes = select(
+    [
+      ['launch', t('dispatch.modeLaunch')],
+      ['terminal', t('dispatch.modeTerminal')],
+      ['copy', t('dispatch.modeCopy')],
+    ],
+    workspace && state.capabilities.canLaunchAgent ? 'launch' : 'copy',
+    'dispatch.targetLabel',
+    () => run(render),
+  )
+  modes.options[0].disabled = !workspace || !state.capabilities.canLaunchAgent
+  modes.options[1].disabled = !workspace || !state.capabilities.canSendTerminal
+  const agent = agentSelect()
+  const terminals = select([], '', 'dispatch.terminalLabel', () => {})
+  modal.append(
+    group('form', field('dispatch.intentLabel', intent), note, field('dispatch.targetLabel', modes), options),
+  )
+  if (!workspace)
+    modal.append(
+      group(
+        'line',
+        label(t('dispatch.needWorkspace')),
+        button(t('ws.bind'), () => picker(p), 'outline'),
+      ),
+    )
+  async function render() {
+    const mode = modes.value as Dispatch['mode']
+    const submit = button(
+      t(
+        mode === 'launch'
+          ? 'dispatch.submitLaunch'
+          : mode === 'terminal'
+            ? 'dispatch.submitTerminal'
+            : 'dispatch.submitCopy',
+      ),
+      async () => {
+        if (intent.value === 'custom' && !note.value.trim()) {
+          note.focus()
+          return
+        }
+        submit.disabled = true
+        try {
+          const result = await rpc('agent.dispatch', {
+            projectId: p.id,
+            mode,
+            agent: agent.value as AgentKind,
+            terminalId: terminals.value,
+            intent: intent.value as TaskIntent,
+            customNote: note.value,
+            locale,
+          })
+          modal.close()
+          if (result.mode === 'copy')
+            await copyText(
+              result.prompt,
+              result.degradedReason ? 'dispatch.degradedCopiedToast' : 'dispatch.copiedToast',
+            )
+          else if (result.mode === 'launch') notice(t('dispatch.launchedToast', { agent: agent.value }))
+          else notice(t('dispatch.sentToast', { name: terminals.selectedOptions[0].text }))
+        } finally {
+          submit.disabled = false
+        }
+      },
+      'filled',
+    )
+    options.replaceChildren()
+    if (mode === 'launch') options.append(field('ws.createAgentLabel', agent))
+    if (mode === 'terminal') {
+      const result = await rpc('workspace.listTerminals', { projectId: p.id }).catch(() => null)
+      if (modes.value !== mode) return
+      terminals.replaceChildren(
+        ...(result?.terminals ?? []).map(
+          (item, i) => new Option(item.title || t('dispatch.terminalFallback', { n: i + 1 }), item.id),
+        ),
+      )
+      if (!terminals.length) {
+        modes.value = 'copy'
+        await render()
+        options.prepend(label(t('dispatch.noTerminals')))
+        return
+      }
+      options.append(field('dispatch.terminalLabel', terminals))
+    }
+    options.append(submit)
+  }
+  await render()
+}
+async function exportBom(id: string) {
+  const result = await rpc('bom.syncToRepo', { projectId: id, locale })
+  if (result.mode === 'written') return notice(t('bom.syncWrittenToast'))
+  const saved = await frame.files
+    ?.saveAs({ suggestedName: 'bom.csv', mimeType: 'text/csv', data: result.csv })
+    .catch(() => null)
+  if (saved?.status === 'saved') return notice(t('bom.syncSavedAsToast'))
+  if (!saved) await copyText(result.csv, 'bom.syncCopiedToast')
 }
 function status(p: Project) {
-  const archived = !!p.archived_at
-  const b = button(
-    '',
+  return group(
+    'status ' + (p.archived_at ? 'gray' : ''),
+    label('', 'statusDot'),
+    label(t(p.archived_at ? 'status.archived' : 'status.active'), ''),
+  )
+}
+function actions(p: Project) {
+  return button(
+    '···',
     () => {
-      const modal = popup(t('status'))
+      const modal = popup(p.title)
       modal.append(
         button(
-          t(archived ? 'status.active' : 'status.archived'),
-          async () => {
-            try {
-              apply(await rpc('project.setArchived', { id: p.id, archived: !archived }))
-              modal.close()
-              go(tab)
-            } catch {
-              modal.append(button(t(archived ? 'auth.restore' : 'row.openWeb'), () => projectWeb(p.id)))
-            }
+          t('row.openWeb'),
+          () => {
+            modal.close()
+            return projectWeb(p.id)
+          },
+          'option webBtn',
+        ),
+      )
+      if (!writable()) return
+      modal.append(
+        button(
+          t('action.rename'),
+          () => {
+            const form = popup(t('action.renameTitle'))
+            const title = el('input', 'wide')
+            title.value = p.title
+            title.maxLength = 100
+            title.minLength = 2
+            form.append(
+              title,
+              button(
+                t('action.renameSave'),
+                async () => {
+                  if (title.value.trim().length < 2) return title.focus()
+                  apply(
+                    await rpc('project.rename', {
+                      id: p.id,
+                      title: title.value.trim(),
+                      previousTitle: p.title,
+                    }),
+                  )
+                  form.close()
+                  if (active === p.id) await open(p.id)
+                },
+                'filled',
+              ),
+            )
+            title.select()
           },
           'option',
         ),
+        button(
+          t(p.archived_at ? 'action.unarchive' : 'action.archive'),
+          async () => {
+            apply(await rpc('project.setArchived', { id: p.id, archived: !p.archived_at }))
+            modal.close()
+            go(tab)
+          },
+          'option archive',
+        ),
+        button(
+          t('action.moveToTrash'),
+          async () => {
+            const result = await rpc('project.moveToTrash', { id: p.id })
+            modal.close()
+            apply(result.snapshot)
+            notice(
+              t(result.unboundWorkspaceId ? 'trash.movedUnlinkedToast' : 'trash.movedToast', {
+                title: p.title,
+              }),
+              () => restore(p, result.unboundWorkspaceId),
+            )
+          },
+          'option danger moveTrash',
+        ),
       )
     },
-    'status ' + (archived ? 'gray' : ''),
-    t('status'),
+    'more',
+    t('more'),
   )
-  const dot = label('', 'statusDot')
-  dot.setAttribute('aria-hidden', 'true')
-  b.append(dot, label(t(archived ? 'status.archived' : 'status.active'), ''), svgIcon('chevronDown'))
-  b.disabled = !writable()
-  return b
+}
+async function restore(p: Project, relinkWorkspaceId?: string | null) {
+  try {
+    const next = await rpc('project.restore', { id: p.id, relinkWorkspaceId })
+    apply(next)
+    const relinked =
+      relinkWorkspaceId && next.projects.some((v) => v.id === p.id && v.workspace === relinkWorkspaceId)
+    notice(t(relinked ? 'trash.restoredRelinkedToast' : 'trash.restoredToast', { title: p.title }))
+  } catch (error) {
+    if (String(error).includes('pilot_capacity_limit')) notice(t('trash.quotaFullToast'))
+    else throw error
+  }
+}
+function confirmRemoval(p?: Project) {
+  const n = state.projects.filter((row) => row.deleted_at).length
+  const modal = popup(
+    p ? t('trash.deleteDialogTitle', { title: p.title }) : t('trash.emptyDialogTitle', { n }),
+  )
+  modal.setAttribute('role', 'alertdialog')
+  const confirm = button(
+    t(p ? 'trash.deleteDialogConfirm' : 'trash.emptyDialogConfirm'),
+    async () => {
+      confirm.disabled = true
+      try {
+        if (p) {
+          apply(await rpc('project.purge', { id: p.id, confirm: true }))
+          notice(t('trash.deletedToast', { title: p.title }))
+        } else {
+          const { snapshot, purgedCount, failedCount } = await rpc('projects.emptyTrash', { confirm: true })
+          apply(snapshot)
+          notice(
+            t(
+              !failedCount
+                ? 'trash.emptiedToast'
+                : purgedCount
+                  ? 'trash.partialFailToast'
+                  : 'trash.emptyFailToast',
+              { n: purgedCount || failedCount, failed: failedCount },
+            ),
+          )
+        }
+        modal.close()
+      } catch {
+        confirm.disabled = false
+        modal.append(label(t('error'), 'warn'))
+      }
+    },
+    'danger confirm',
+  )
+  modal.append(
+    el('p', 'muted', t(p ? 'trash.deleteDialogDesc' : 'trash.emptyDialogDesc')),
+    group(
+      'line',
+      button(t('action.cancel'), () => modal.close(), 'outline'),
+      confirm,
+    ),
+  )
+}
+function trashDrawer(rows: Project[]) {
+  const details = el('details', 'trash')
+  details.open = !!query || !!document.querySelector('.trash[open]')
+  details.append(el('summary', '', t('trash.groupTitle', { n: rows.length })))
+  if (writable()) details.append(button(t('trash.emptyBtn'), () => confirmRemoval(), 'danger emptyTrash'))
+  for (const p of rows) {
+    const days = p.days_remaining ?? 0
+    const row = group(
+      'trashRow',
+      group(
+        'trashInfo',
+        el('strong', 'truncate', p.title),
+        label(days > 0 ? t('trash.daysLeft', { n: days }) : t('trash.expiringSoon')),
+      ),
+    )
+    if (writable()) {
+      const undo = button(t('trash.restore'), () => restore(p), 'outline')
+      undo.disabled = days <= 0
+      row.append(
+        undo,
+        button(t('trash.deleteForever'), () => confirmRemoval(p), 'danger deleteForever'),
+      )
+    }
+    details.append(row)
+  }
+  return details
 }
 async function signIn() {
   if (waiting) return
@@ -306,7 +707,11 @@ function menu() {
   const modal = popup(state.auth.email || t('topbar.signedInFallback'))
   modal.append(
     button(t('topbar.accountMenu.openWeb'), () => account(), 'option'),
-    button(t('topbar.accountMenu.manageGrants'), () => external('https://thingweave.com/oauth/grants'), 'option'),
+    button(
+      t('topbar.accountMenu.manageGrants'),
+      () => external('https://thingweave.com/oauth/grants'),
+      'option',
+    ),
     button(
       t('topbar.accountMenu.signOut'),
       async () => {
@@ -322,14 +727,20 @@ function syncBadge(d?: Editor) {
   if (!signed()) return ''
   if (!writable()) return button(t('sync.readOnly'), signIn, 'warn badge')
   if (d?.conflict || sync.kind === 'conflict')
-    return button(t('sync.conflict'), () => conflict(sync.kind === 'conflict' ? sync.id : active), 'warn badge')
+    return button(
+      t('sync.conflict'),
+      () => conflict(sync.kind === 'conflict' ? sync.id : active),
+      'warn badge',
+    )
   if (sync.kind === 'revoked') return button(t('auth.revoked'), () => account('&tab=connect'), 'warn badge')
   if (sync.kind === 'offline')
     return button(t('sync.offlinePending', { n: sync.pendingCount }), () => refreshNow(), 'warn badge')
   if (sync.kind === 'error') return button(t('sync.error'), () => refreshNow(), 'warn badge')
   if (sync.kind === 'syncing' || d?.saving) return label(t('sync.saving'), 'badge')
   if (!d) return ''
-  return d.dirtyFields.size ? label(t('pending'), 'muted saved') : label(t('detail.saved'), 'muted saved done')
+  return d.dirtyFields.size
+    ? label(t('pending'), 'muted saved')
+    : label(t('detail.saved'), 'muted saved done')
 }
 function languageSwitch() {
   const control = group('langSwitch')
@@ -365,11 +776,16 @@ function top() {
       syncBadge(current()),
       spacer,
       folder(p, true),
-      webButton(p),
+      actions(p),
       languageSwitch(),
     )
   if (!signed()) {
-    const login = button('', signIn, 'outline login', t(waiting || flow ? 'topbar.signingIn' : 'topbar.signIn'))
+    const login = button(
+      '',
+      signIn,
+      'outline login',
+      t(waiting || flow ? 'topbar.signingIn' : 'topbar.signIn'),
+    )
     if (waiting || flow) login.append(label(t('topbar.signingIn'), 'truncate'))
     else login.append(label(t('topbar.signIn'), 'full'), label(t('topbar.signInShort'), 'short'))
     return group('top', el('strong', 'brand', 'ThingWeave Studio'), spacer, languageSwitch(), login)
@@ -421,7 +837,12 @@ function toolbar() {
   ] as const) {
     const b = button(t(k), () => go(id), tab === id ? 'selected' : '')
     if (id !== 'quick' && signed())
-      b.append(label(String(visibleProjects(state, id === 'linked', '').length), 'count'))
+      b.append(
+        label(
+          String(visibleProjects(state, id === 'linked', '').filter((p) => !p.deleted_at).length),
+          'count',
+        ),
+      )
     b.setAttribute('aria-pressed', String(tab === id))
     nav.append(b)
   }
@@ -494,8 +915,9 @@ function projectRow(p: Project) {
       group('meta', status(p), label(meta, 'metaText truncate')),
     ),
     label(age(p.updated_at), 'muted time'),
-    group('actions', folder(p), webButton(p), chevron),
+    group('actions', folder(p), actions(p), chevron),
   )
+  if (p.id === state.focusedLinkedProjectId) row.classList.add('focused')
   row.onclick = () => run(enter)
   return row
 }
@@ -509,8 +931,12 @@ function list() {
       .toLowerCase()
       .includes(query.toLowerCase().trim()),
   )
-  for (const p of rows.filter((p) => !p.archived_at)) body.append(projectRow(p))
-  const archived = rows.filter((p) => p.archived_at)
+  const focus = rows.find((p) => p.id === state.focusedLinkedProjectId && !p.deleted_at)
+  if (focus && !query) body.append(followBar(focus, false))
+  const activeRows = rows.filter((p) => !p.deleted_at && !p.archived_at)
+  activeRows.sort((a, b) => Number(b === focus) - Number(a === focus))
+  for (const p of activeRows) body.append(projectRow(p))
+  const archived = rows.filter((p) => !p.deleted_at && p.archived_at)
   if (archived.length) {
     const details = el('details')
     details.open = !!query || tab === 'linked'
@@ -520,6 +946,8 @@ function list() {
     )
     body.append(details)
   }
+  const trash = rows.filter((p) => p.deleted_at)
+  if (trash.length) body.append(trashDrawer(trash))
   if (!rows.length) {
     const linked = tab === 'linked'
     body.append(
@@ -595,7 +1023,8 @@ async function switchLocale(next: Locale) {
       merge(d, cloud)
       draw()
     }
-  } else if (shouldRerun && quickRun === expectedQuick && !active && !creating && tab === 'quick') await estimate()
+  } else if (shouldRerun && quickRun === expectedQuick && !active && !creating && tab === 'quick')
+    await estimate()
 }
 function exampleBar(create: boolean) {
   const chips = group('chips')
@@ -641,7 +1070,10 @@ function conditions(f: Fields, d?: Editor) {
     else invalidate()
   }
   const ship = select(
-    [['', t('detail.countryUnset')], ...countries.map((c) => [c.code, countryName(c.code)] as [string, string])],
+    [
+      ['', t('detail.countryUnset')],
+      ...countries.map((c) => [c.code, countryName(c.code)] as [string, string]),
+    ],
     f.country,
     'detail.country',
     (v) => {
@@ -790,7 +1222,15 @@ function summary(r: Check, f: Fields) {
     ),
   )
   if (r.solderless) issues.push(t('detail.checkSolderlessFail', { n: r.solderless }))
-  if (r.missing.length) issues.push(t('check.missing', { list: r.missing.join(locale === 'zh' ? '、' : ', ') }))
+  if (r.missing.length)
+    issues.push(t('check.missing', { list: r.missing.join(locale === 'zh' ? '、' : ', ') }))
+  if (f.budget && r.usd != null && r.usd > referenceUsd(f.budget.amount, f.budget.currency))
+    issues.push(
+      t('reflow.overBudget', {
+        actual: money(r.usd, f.budget.currency, true),
+        budget: money(f.budget.amount, f.budget.currency),
+      }),
+    )
   if (r.unpriced) issues.push(t('check.price', { n: r.unpriced }))
   const ok = group('checks')
   if (r.checked) ok.append(label('✓ ' + t('detail.checkElectricalOk'), 'success'))
@@ -845,11 +1285,18 @@ function calculator() {
   const page = group(
     'content',
     exampleBar(false),
-    group('block', el('strong', '', t('guest.paste')), textField(quick, 'materials'), conditions(quick), submit),
+    group(
+      'block',
+      el('strong', '', t('guest.paste')),
+      textField(quick, 'materials'),
+      conditions(quick),
+      submit,
+    ),
   )
   if (result) {
     const results = group('block results', summary(result, quick))
-    if (!signed()) results.append(label(t('guest.unlockHint')), button(t('guest.unlockBtn'), signIn, 'filled'))
+    if (!signed())
+      results.append(label(t('guest.unlockHint')), button(t('guest.unlockBtn'), signIn, 'filled'))
     else if (writable())
       results.append(
         button(
@@ -893,7 +1340,9 @@ function newProject() {
     },
     'filled',
   )
-  body.append(group('block', textField(fresh, 'title'), textField(fresh, 'purpose'), conditions(fresh), create))
+  body.append(
+    group('block', textField(fresh, 'title'), textField(fresh, 'purpose'), conditions(fresh), create),
+  )
   return body
 }
 function mark(d: Editor, k: keyof Fields) {
@@ -961,7 +1410,12 @@ async function save(d: Editor, recalculate = false) {
   } finally {
     d.saving = false
     if (active === d.base.id) draw()
-    if (synced && state.sync.kind === 'idle' && [...d.dirtyFields].some((k) => k !== 'materials') && !d.conflict)
+    if (
+      synced &&
+      state.sync.kind === 'idle' &&
+      [...d.dirtyFields].some((k) => k !== 'materials') &&
+      !d.conflict
+    )
       debounce(d, () => run(() => save(d)))
   }
 }
@@ -1017,10 +1471,25 @@ function workbench(d: Editor) {
     heading.append(icon('refresh', t('detail.recalculate'), () => save(d, true)))
   if (detail.impact.length) {
     const banner = group('impact', label(t('detail.impactBanner', { n: detail.impact.length }), 'warn'))
-    if (!d.editing && writable()) banner.append(button(t('detail.recalculate'), () => save(d, true), 'outline'))
+    if (!d.editing && writable())
+      banner.append(button(t('detail.recalculate'), () => save(d, true), 'outline'))
     box.append(banner)
   }
-  bom.append(heading)
+  const sync = button(
+    t('bom.syncBtn'),
+    () => exportBom(detail.id),
+    'outline',
+    t(fields.materials.trim() ? 'bom.syncBtnTitle' : 'bom.syncEmptyToast'),
+  )
+  sync.disabled = !fields.materials.trim() || d.dirtyFields.size > 0 || d.saving
+  const send = button(
+    t('dispatch.btn'),
+    () => dispatch(state.projects.find((p) => p.id === detail.id)!),
+    'outline',
+  )
+  send.disabled = d.saving || d.dirtyFields.size > 0
+  bom.append(heading, group('localTools', send, sync))
+  if (updatedId === detail.id) bom.classList.add('reflow')
   if (d.editing) {
     const hint = label(t('detail.unchecked'), 'warn unchecked')
     hint.hidden = !d.dirtyFields.has('materials')
@@ -1058,7 +1527,52 @@ function show(detail: Detail) {
   root.scrollTop = 0
 }
 let openRun = 0
+let suggestedId = '',
+  updatedId = ''
+function idle(d: Editor) {
+  return (
+    !d.saving &&
+    !d.editing &&
+    !d.conflict &&
+    !d.dirtyFields.size &&
+    !document.querySelector('dialog') &&
+    !pendingLocale &&
+    !state.projects.find((p) => p.id === d.base.id)?.pending
+  )
+}
+function followBar(p: Project, suggest: boolean) {
+  const args = { title: p.title, ws: linked(p)?.name ?? '' }
+  const text = label(t(suggest ? 'ws.followPrompt' : 'ws.followStrip', args), 'truncate')
+  text.title = text.textContent!
+  const bar = group(
+    'follow',
+    text,
+    button(t(suggest ? 'ws.followSwitchBtn' : 'ws.followOpen'), () => open(p.id)),
+  )
+  if (suggest)
+    bar.append(
+      icon('close', t('close'), () => {
+        suggestedId = ''
+        draw()
+      }),
+    )
+  return bar
+}
+async function follow(p: Project, d: Editor) {
+  const ticket = ++openRun
+  const detail = await rpc('project.get', { id: p.id, locale })
+  if (ticket !== openRun || current() !== d || state.focusedLinkedProjectId !== p.id) return
+  if (!idle(d)) {
+    suggestedId = p.id
+    draw()
+    return
+  }
+  updatedId = ''
+  show(detail)
+  notice(t('ws.followSwitchedToast', { title: p.title }))
+}
 async function open(id: string) {
+  suggestedId = updatedId = ''
   const ticket = ++openRun
   if (editors.has(id) && state.sync.kind === 'offline') {
     active = id
@@ -1066,7 +1580,7 @@ async function open(id: string) {
     return
   }
   const detail = await rpc('project.get', { id, locale })
-  if (ticket === openRun && state.projects.some((p) => p.id === id)) show(detail)
+  if (ticket === openRun && state.projects.some((p) => p.id === id && !p.deleted_at)) show(detail)
 }
 function apply(next: Snapshot, render = true) {
   if (state && next.runId === state.runId && next.seq <= state.seq) return
@@ -1076,6 +1590,8 @@ function apply(next: Snapshot, render = true) {
     busy = false
     for (const d of editors.values()) clearTimeout(d.timer)
     editors.clear()
+    toast?.remove()
+    suggestedId = updatedId = ''
     active = ''
     creating = false
     query = ''
@@ -1085,12 +1601,29 @@ function apply(next: Snapshot, render = true) {
     result = next.guest?.result
     tab = next.auth.session ? 'all' : 'quick'
   }
+  const focusChanged = state && next.focusedWorkspaceId !== state.focusedWorkspaceId
   state = next
+  if (active && !next.projects.some((p) => p.id === active && !p.deleted_at)) {
+    clearTimeout(current()?.timer)
+    editors.delete(active)
+    active = ''
+    openRun++
+  }
+  if (focusChanged) {
+    suggestedId = ''
+    const p = next.projects.find((row) => row.id === next.focusedLinkedProjectId && !row.deleted_at)
+    const d = current()
+    if (d && p && p.id !== active && !creating && tab !== 'quick') {
+      if (idle(d)) run(() => follow(p, d))
+      else suggestedId = p.id
+    }
+  }
   locale = setDocumentLocale(pendingLocale ?? panelLocale(next))
   if (state.auth.status !== 'signing_in') {
     flow = undefined
     paste = false
   }
+  if (suggestedId && suggestedId !== next.focusedLinkedProjectId) suggestedId = ''
   if (next.openId) run(() => open(next.openId!))
   if (render) draw()
 }
@@ -1098,9 +1631,21 @@ async function pull(force: boolean) {
   const data = await rpc('studio.snapshot', { refresh: force, locale })
   apply(data)
   const d = current()
-  if (d && !d.saving && state.projects.some((p) => p.id === active) && state.sync.kind === 'idle') {
+  if (d && !d.saving && !pendingLocale && state.sync.kind === 'idle' && signed()) {
+    const before = d.base
+    const lang = locale
+    const row = state.projects.find((p) => p.id === active)
+    if (
+      force &&
+      row &&
+      row.latest_snapshot_seq === before.seq &&
+      row.record_revision === before.revision &&
+      row.title === before.fields.title
+    )
+      return
     const cloud = await rpc('project.get', { id: d.base.id, locale })
-    if (!d.saving && d === current()) {
+    if (!d.saving && d === current() && before === d.base && lang === locale) {
+      if ((cloud.seq ?? 0) > (before.seq ?? 0)) updatedId = d.base.id
       for (const k of d.dirtyFields)
         if (JSON.stringify(d.fields[k]) === JSON.stringify(cloud.fields[k])) d.dirtyFields.delete(k)
       merge(d, cloud)
@@ -1126,6 +1671,19 @@ function draw() {
   const scroll = root.scrollTop
   const head = group('head', top())
   if (!active && !creating) head.append(toolbar())
+  const suggestion = state.projects.find((p) => p.id === suggestedId && p.id === state.focusedLinkedProjectId)
+  if (active && suggestion) head.append(followBar(suggestion, true))
+  if (active && active === updatedId)
+    head.append(
+      group(
+        'follow updated',
+        label(t('reflow.updatedBanner'), 'truncate'),
+        icon('close', t('close'), () => {
+          updatedId = ''
+          draw()
+        }),
+      ),
+    )
   const page = current()
     ? workbench(current()!)
     : creating
@@ -1138,7 +1696,7 @@ function draw() {
   if (signed() && state.auth.temporary) root.append(el('p', 'notice', t('auth.keyringUnavailable')))
   if (problem) root.append(el('p', 'notice warn', t('error')))
   root.append(page)
-  if (restore?.key) {
+  if (restore?.key && !document.querySelector('dialog[open]')) {
     const next = [...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea,input')].find(
       (v) => v.getAttribute('aria-label') === restore.key,
     )
@@ -1168,6 +1726,10 @@ document.addEventListener('keydown', (e) => {
     run(() => save(current()!))
   }
 })
+setInterval(() => {
+  const d = current()
+  if (!document.hidden && d && signed() && idle(d)) run(() => pull(true))
+}, 15000)
 root.replaceChildren(...Array.from({ length: 5 }, () => group('skeleton')))
 subscribe(
   () => state,

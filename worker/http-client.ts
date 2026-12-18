@@ -11,12 +11,20 @@ export function createThingWeaveClient({
   transport = fetch,
 }: { testOptOut?: boolean; transport?: typeof fetch } = {}) {
   async function send<T>(
-    path: '/oauth/register' | '/oauth/token' | '/mcp/whoami' | '/mcp/public' | '/mcp',
+    path:
+      | '/api/studio/trash/purge'
+      | '/api/studio/trash/empty'
+      | '/oauth/register'
+      | '/oauth/token'
+      | '/mcp/whoami'
+      | '/mcp/public'
+      | '/mcp',
     body?: unknown,
     access?: string,
   ): Promise<T> {
     const headers = new Headers({ Accept: 'application/json, text/event-stream' })
     if (path === '/mcp/whoami') headers.set('Accept', 'application/json')
+    if (path.startsWith('/api/studio/')) headers.set('X-ThingWeave-Studio', '1')
     if (testOptOut) for (const name of ['X-ThingWeave-Test-Opt-Out', 'DNT', 'Sec-GPC']) headers.set(name, '1')
     if (access && path !== '/mcp/public') headers.set('Authorization', 'Bearer ' + access)
     const form = body instanceof URLSearchParams
@@ -61,6 +69,7 @@ export function mcp(send: Send, authorize: <T>(request: (access: string) => Prom
       throw new Failure(
         Number(info.status) || 400,
         [
+          'pilot_capacity_limit',
           'version_conflict',
           'connection_invalid',
           'connection_expired_during_read',

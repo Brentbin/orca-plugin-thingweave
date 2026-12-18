@@ -14,6 +14,13 @@ type Frame = {
     on(name: 'studio.updated', fn: (event: { runId: string; seq: number; resync: boolean }) => void): unknown
   }
   host: { has(name: string): boolean }
+  files?: {
+    saveAs(options: {
+      suggestedName: string
+      mimeType: string
+      data: string
+    }): Promise<{ status: 'saved' | 'cancelled' }>
+  }
   shell?: { openExternal(url: string): Promise<{ opened: boolean }> }
   on(name: 'theme', fn: (theme: { colorScheme: string }) => void): unknown
 }
