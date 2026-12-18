@@ -1,6 +1,6 @@
 # ThingWeave Studio for Orca
 
-Version `0.10.1` runs in Orca 1.4.291 and later. In the sidebar, choose **Quick Estimate** and paste a parts list or click an example to check compatibility and regional prices. This sends the list to ThingWeave’s public Model Context Protocol (MCP) endpoint. The latest unsigned estimate stays on this device. Sign in with edit access to save it as a cloud project.
+Version `0.11.0` runs in Orca 1.4.291 and later. In the sidebar, choose **Quick Estimate** and paste a parts list or click an example to check compatibility and regional prices. This sends the list to ThingWeave’s public Model Context Protocol (MCP) endpoint. The latest unsigned estimate stays on this device. Sign in with edit access to save it as a cloud project.
 
 Studio uses Chinese if your browser or Orca lists Chinese as a language, or if a project title contains Chinese characters. Otherwise, Studio uses English. Select **中文** or **EN** in the top bar to override this choice. Studio remembers your selection on this device even after you sign out.
 
@@ -8,7 +8,11 @@ In **All Projects**, click a row or focus its title and press Enter to edit requ
 
 Click the folder with a plus sign to link a local Orca workspace. Click the linked folder to open it. To switch workspaces or unlink one, right-click the folder or use the menu beside it in project details. **Has Workspace** lists linked projects. Project links stay on this machine.
 
+Use the project menu to rename, archive or move a project to Trash. Undo restores the link if the workspace is still available. Permanent deletion and emptying Trash require confirmation. Projects stay recoverable for 30 days unless permanently deleted.
+
 ## Permissions
+
+Studio can create a Git workspace, launch an agent and send a task brief to a terminal you select. Choose an agent terminal, since sending the brief also presses Enter. You can copy the brief instead. New agents in a linked workspace receive the project ID and title. Studio writes these and the latest estimate number to `.thingweave/project.json` on local workspaces. Unlinking removes a matching file. **Sync BOM to repo** replaces `hardware/bom.csv`. For remote workspaces Studio offers a download. Review both files before committing them to a shared repository.
 
 Studio runs a trusted Node.js worker under your local account. It uses plugin storage for project summaries, draft estimates, retries and workspace links. It reads workspace names and branches and opens a workspace when you click its folder. The browser returns to a temporary listener on 127.0.0.1. OAuth tokens use the system keyring. If secure storage is unavailable, tokens stay in memory until the worker stops. Sign out from the account menu to remove credentials and cached project summaries. Local links and pending edits are retained.
 

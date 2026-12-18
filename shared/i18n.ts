@@ -1,5 +1,147 @@
 import type { Locale } from './protocol.ts'
 export const copy = {
+  'action.rename': ['重命名', 'Rename'],
+  'action.renameTitle': ['重命名项目', 'Rename project'],
+  'action.renameSave': ['保存名称', 'Save name'],
+  'action.archive': ['归档', 'Archive'],
+  'action.unarchive': ['取消归档', 'Unarchive'],
+  'action.moveToTrash': ['移入回收站', 'Move to Trash'],
+  'action.cancel': ['取消', 'Cancel'],
+  'action.undo': ['撤销', 'Undo'],
+  'action.gotIt': ['知道了', 'Got it'],
+  'trash.groupTitle': ['回收站 ({{n}})', 'Trash ({{n}})'],
+  'trash.daysLeft': ['剩余 {{n}} 天自动清理', 'Auto-deletes in {{n}} days', 'Auto-deletes in 1 day'],
+  'trash.restore': ['恢复', 'Restore'],
+  'trash.deleteForever': ['彻底删除', 'Delete permanently'],
+  'trash.emptyBtn': ['清空回收站', 'Empty Trash'],
+  'trash.movedToast': ['已将「{{title}}」移入回收站', 'Moved "{{title}}" to Trash'],
+  'trash.movedUnlinkedToast': [
+    '已将「{{title}}」移入回收站，并取消本地工作区关联',
+    'Moved "{{title}}" to Trash and unlinked its workspace',
+  ],
+  'trash.restoredToast': ['已恢复「{{title}}」', 'Restored "{{title}}"'],
+  'trash.restoredRelinkedToast': [
+    '已恢复「{{title}}」并重新关联工作区',
+    'Restored "{{title}}" and relinked its workspace',
+  ],
+  'trash.deleteDialogTitle': ['彻底删除「{{title}}」？', 'Delete "{{title}}" permanently?'],
+  'trash.deleteDialogDesc': [
+    '该项目的需求、清单历史、讨论记录和附件都会永久删除，操作无法撤销。',
+    'All requirements, BOM history, notes, and attachments for this project will be permanently deleted. This cannot be undone.',
+  ],
+  'trash.deleteDialogConfirm': ['确认彻底删除', 'Delete permanently'],
+  'trash.emptyDialogTitle': [
+    '清空回收站中的 {{n}} 个项目？',
+    'Empty Trash ({{n}} projects)?',
+    'Empty Trash (1 project)?',
+  ],
+  'trash.emptyDialogDesc': [
+    '回收站中的全部项目、清单历史和附件都会永久删除，操作无法撤销。',
+    'All projects, BOM history, and attachments in Trash will be permanently deleted. This cannot be undone.',
+  ],
+  'trash.emptyDialogConfirm': ['确认清空回收站', 'Empty Trash'],
+  'trash.deletedToast': ['已彻底删除「{{title}}」', 'Permanently deleted "{{title}}"'],
+  'trash.emptiedToast': [
+    '已清空回收站中的 {{n}} 个项目',
+    'Cleared {{n}} projects from Trash',
+    'Cleared 1 project from Trash',
+  ],
+  'trash.partialFailToast': [
+    '已彻底删除 {{n}} 个项目，另有 {{failed}} 个因附件未清理完成仍留在回收站，请稍后重试',
+    'Deleted {{n}} projects permanently; {{failed}} stayed in Trash due to attachment cleanup. Try again shortly.',
+    'Deleted 1 project permanently; {{failed}} stayed in Trash due to attachment cleanup. Try again shortly.',
+  ],
+  'trash.quotaFullToast': [
+    '项目数已达 25 个上限，请先将其他项目移入回收站后再恢复',
+    'Project limit (25) reached. Move another project to Trash before restoring.',
+  ],
+  'ws.followStrip': ['当前工作区：{{ws}} · {{title}}', 'Workspace "{{ws}}" · {{title}}'],
+  'ws.followOpen': ['打开', 'Open'],
+  'ws.followSwitchedToast': [
+    '已跟随当前工作区切换到「{{title}}」',
+    'Switched to "{{title}}" for the active workspace',
+  ],
+  'ws.followPrompt': [
+    '已切到工作区「{{ws}}」，是否切换到「{{title}}」？',
+    'Switched to workspace "{{ws}}". Open "{{title}}"?',
+  ],
+  'ws.followSwitchBtn': ['切换项目', 'Switch'],
+  'ws.modeExisting': ['关联已有', 'Link existing'],
+  'ws.modeCreate': ['新建工作区', 'New workspace'],
+  'ws.createRepoLabel': ['代码仓库', 'Repository'],
+  'ws.createRepoEmpty': ['当前 Orca 中暂无可建分支的代码仓库', 'No Git repositories found in Orca'],
+  'ws.createBranchLabel': ['分支名称', 'Branch name'],
+  'ws.createBranchPlaceholder': ['例如：hw-env-monitor', 'e.g. hw-env-monitor'],
+  'ws.createAgentLabel': ['启动 Agent', 'Start Agent'],
+  'ws.createSubmit': ['创建并启动 Agent', 'Create & start Agent'],
+  'ws.createUnavailable': [
+    '当前环境暂不支持自动新建工作区，请改用「关联已有」或复制任务说明。',
+    'Creating a workspace is unavailable here. Link an existing workspace or copy the task brief instead.',
+  ],
+  'ws.createdToast': [
+    '已创建工作区「{{name}}」并启动 {{agent}}',
+    'Created workspace "{{name}}" and started {{agent}}',
+  ],
+  'dispatch.btn': ['发给本地 Agent', 'Send to local Agent'],
+  'dispatch.title': ['把硬件任务发给本地 Agent', 'Send hardware task to local Agent'],
+  'dispatch.intentLabel': ['任务目标', 'Task focus'],
+  'dispatch.intentFirmware': ['编写固件驱动与引脚定义', 'Write firmware drivers & pinout'],
+  'dispatch.intentWiring': ['核对接线与电平安全', 'Verify wiring & voltage safety'],
+  'dispatch.intentEnclosure': ['修改外壳开孔与装配尺寸', 'Update enclosure cutouts & fit'],
+  'dispatch.intentCustom': ['自定义要求', 'Custom instruction'],
+  'dispatch.customPlaceholder': [
+    '补充要交给本地 Agent 处理的具体要求…',
+    'Add specific instructions for your local Agent…',
+  ],
+  'dispatch.targetLabel': ['执行方式', 'How to run'],
+  'dispatch.modeLaunch': ['新建 Agent 终端', 'New Agent terminal'],
+  'dispatch.modeTerminal': ['发往已有终端', 'Existing terminal'],
+  'dispatch.modeCopy': ['复制任务说明', 'Copy task brief'],
+  'dispatch.terminalLabel': ['选择目标终端', 'Target terminal'],
+  'dispatch.noTerminals': ['当前工作区暂无运行中的终端', 'No running terminals in this workspace'],
+  'dispatch.terminalFallback': ['终端 #{{n}}', 'Terminal #{{n}}'],
+  'dispatch.submitLaunch': ['启动并发送', 'Start & send'],
+  'dispatch.submitTerminal': ['发送到终端', 'Send to terminal'],
+  'dispatch.submitCopy': ['复制任务说明', 'Copy brief'],
+  'dispatch.launchedToast': ['已在工作区启动 {{agent}} 并发送任务', 'Started {{agent}} with the task brief'],
+  'dispatch.sentToast': ['已发送到终端「{{name}}」', 'Sent task brief to "{{name}}"'],
+  'dispatch.copiedToast': [
+    '已复制任务说明，可直接粘贴给本地 Agent',
+    'Task brief copied. Paste it into your local Agent.',
+  ],
+  'dispatch.degradedCopiedToast': [
+    '无法直接发送到终端，已复制任务说明',
+    'Terminal dispatch unavailable. Copied task brief instead.',
+  ],
+  'bom.syncBtn': ['同步清单到仓库', 'Sync BOM to repo'],
+  'bom.syncBtnTitle': [
+    '将当前物料清单写入仓库 hardware/bom.csv 并打开预览',
+    'Write current BOM to hardware/bom.csv and open it',
+  ],
+  'bom.syncWrittenToast': ['已写入 hardware/bom.csv', 'Saved to hardware/bom.csv'],
+  'bom.syncSavedAsToast': ['已导出 bom.csv', 'Saved bom.csv'],
+  'bom.syncCopiedToast': [
+    '当前工作区无法直接写入文件，已复制清单 CSV',
+    'Direct file write unavailable. Copied BOM CSV instead.',
+  ],
+  'bom.syncEmptyToast': ['请先添加零件清单再同步', 'Add parts to the BOM before syncing'],
+  'reflow.updatedBanner': [
+    '云端清单已更新，请留意下方提示',
+    'BOM updated in the cloud. Check the highlights below.',
+  ],
+  'reflow.overBudget': [
+    '预估总价 {{actual}} 超出预算 {{budget}}',
+    'Estimated total {{actual}} exceeds budget {{budget}}',
+  ],
+  'trash.expiringSoon': ['即将永久清理', 'Scheduled for permanent deletion'],
+  'trash.emptyFailToast': [
+    '{{n}} 个项目的附件暂未清理完成，项目仍留在回收站，请稍后重试',
+    '{{n}} projects stayed in Trash because attachment cleanup did not finish. Try again shortly.',
+    '1 project stayed in Trash because attachment cleanup did not finish. Try again shortly.',
+  ],
+  'ws.invalidBranch': ['请检查分支名称', 'Check the branch name'],
+  'dispatch.needWorkspace': ['请先关联本地工作区', 'Link a local workspace first'],
+  'dispatch.manual': ['请选择并复制以下内容', 'Select and copy the text below'],
   'lang.switch': ['切换界面语言并自动记住', 'Switch language (saved automatically)'],
   'lang.toZh': ['切换到中文界面', 'Switch to Chinese'],
   'lang.toEn': ['切换到英文界面', 'Switch to English'],
@@ -87,7 +229,11 @@ export const copy = {
   'detail.checkElectricalOk': ['电气检查通过', 'Electrical checks passed'],
   'detail.checkElectricalRisk': ['发现 {{n}} 项电气风险', '{{n}} electrical risks', '{{n}} electrical risk'],
   'detail.checkSolderlessOk': ['免焊插线齐套', 'Solderless kit ready'],
-  'detail.checkSolderlessFail': ['有 {{n}} 项不满足免焊要求', '{{n}} solderless issues', '{{n}} solderless issue'],
+  'detail.checkSolderlessFail': [
+    '有 {{n}} 项不满足免焊要求',
+    '{{n}} solderless issues',
+    '{{n}} solderless issue',
+  ],
   'detail.checkKitSlots': [
     '整机配件齐全度 {{covered}}/{{total}}',
     'Device kit completeness {{covered}}/{{total}}',
@@ -203,7 +349,8 @@ export const language = (locale: string): Locale => (isZhLocale(locale) ? 'zh' :
 export function resolveLocale(signals: LocaleSignals): Locale {
   const { savedLocale, navigatorLanguages, navigatorLanguage, frameLocale, projectTitles } = signals
   if (savedLocale === 'zh' || savedLocale === 'en') return savedLocale
-  if (navigatorLanguages?.length ? navigatorLanguages.some(isZhLocale) : isZhLocale(navigatorLanguage)) return 'zh'
+  if (navigatorLanguages?.length ? navigatorLanguages.some(isZhLocale) : isZhLocale(navigatorLanguage))
+    return 'zh'
   if (isZhLocale(frameLocale)) return 'zh'
   return projectTitles?.some((title) => /[\u3400-\u9FFF]/.test(title)) ? 'zh' : 'en'
 }

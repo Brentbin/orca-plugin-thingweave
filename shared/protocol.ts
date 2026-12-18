@@ -1,5 +1,21 @@
 export type Locale = 'zh' | 'en'
-export type Workspace = { id: string; name: string; branch: string | null; isFocused: boolean }
+export const agents = ['codex', 'claude', 'antigravity', 'gemini', 'cursor', 'grok'] as const
+export type AgentKind = (typeof agents)[number]
+export type TaskIntent = 'firmware_pins' | 'wiring_safety' | 'enclosure_fit' | 'custom'
+export type Task = { projectId: string; intent: TaskIntent; customNote?: string; locale: Locale }
+export type Dispatch = Task & { mode: 'launch' | 'terminal' | 'copy'; agent?: AgentKind; terminalId?: string }
+export type GitRepo = { id: string; name: string; hostId: string | null }
+export type WorkspaceInfo = GitRepo & { branch: string | null; path: string }
+type Terminal = { id: string; title?: string }
+export type Binding = { projectId: string; title: string; snapshotSeq: number | null }
+export type LaunchEvent = { workspaceId: string | null; env: Record<string, string> }
+export type Workspace = {
+  id: string
+  name: string
+  branch: string | null
+  isFocused: boolean
+  isLocal: boolean
+}
 export type Budget = { amount: number; currency: string }
 export type Fields = {
   title: string
@@ -22,6 +38,9 @@ export const blank: Fields = {
 export type Project = {
   id: string
   title: string
+  deleted_at: string | null
+  purge_after?: string | null
+  days_remaining?: number | null
   archived_at: string | null
   updated_at: string
   record_revision: number
@@ -58,6 +77,7 @@ export type Check = {
   }[]
 }
 export type Detail = {
+  enclosure?: string
   id: string
   revision: number
   seq: number | null
@@ -102,6 +122,16 @@ export type Snapshot = {
   }
   projects: Project[]
   workspaces: Workspace[]
+  focusedWorkspaceId: string | null
+  focusedLinkedProjectId: string | null
+  gitProjects: GitRepo[]
+  preferredAgent: AgentKind
+  capabilities: {
+    canCreateWorkspace: boolean
+    canLaunchAgent: boolean
+    canSendTerminal: boolean
+    canOpenEditor: boolean
+  }
   sync: Sync
   savedLocale?: Locale
   guest?: Draft
@@ -122,6 +152,30 @@ export type Requests = {
   'project.resolveConflict': [{ id: string; keep: boolean }, Snapshot]
   'estimate.runQuick': [Draft, Check]
   'estimate.claimDraft': [undefined, Detail]
+  'project.moveToTrash': [{ id: string }, { snapshot: Snapshot; unboundWorkspaceId: string | null }]
+  'project.restore': [{ id: string; relinkWorkspaceId?: string | null }, Snapshot]
+  'project.purge': [{ id: string; confirm: true }, Snapshot]
+  'projects.emptyTrash': [
+    { confirm: true },
+    { snapshot: Snapshot; purgedCount: number; failedCount: number; remainingCount: number },
+  ]
+  'project.rename': [{ id: string; title: string; previousTitle: string }, Snapshot]
+  'workspace.createAndLink': [
+    Task & { gitProjectId: string; hostId?: string | null; name: string; agent: AgentKind },
+    (
+      | { snapshot: Snapshot; workspaceId: string; terminalId?: string }
+      | { fallbackPrompt: string; degradedReason: string }
+    ),
+  ]
+  'workspace.listTerminals': [{ projectId: string }, { terminals: Terminal[] }]
+  'agent.dispatch': [
+    Dispatch,
+    { ok: boolean; mode: Dispatch['mode']; prompt: string; terminalId?: string; degradedReason?: string },
+  ]
+  'bom.syncToRepo': [
+    { projectId: string; locale: Locale },
+    { mode: 'written' | 'fallback'; path: 'hardware/bom.csv'; opened: boolean; csv: string },
+  ]
   'workspace.link': [{ id: string; workspace: string | null }, Snapshot]
   'workspace.openLinked': [string, boolean]
   'sync.flushQueue': [undefined, Snapshot]
@@ -136,7 +190,14 @@ declare module 'orca' {
   }
 }
 export interface Host {
+  hooks?: {
+    on(
+      name: 'agent.launch.before',
+      fn: (event: LaunchEvent, next: (event: LaunchEvent) => unknown) => unknown,
+    ): unknown
+  }
   storage: {
+    onDidChange?(fn: (event: { key: string }) => void): unknown
     get(key: string): Promise<unknown>
     set(key: string, value: unknown): Promise<unknown>
     delete(key: string): Promise<unknown>
@@ -149,8 +210,24 @@ export interface Host {
   host: {
     has(name: string): boolean
     call(name: 'secrets.protection'): Promise<{ status: string }>
-    call(name: 'workspace.list'): Promise<{ workspaces: Omit<Workspace, 'isFocused'>[] }>
-    call(name: 'workspace.readContext'): Promise<{ workspaceId?: string } | null>
+    call(name: 'workspace.list'): Promise<{ workspaces: WorkspaceInfo[]; truncated?: boolean }>
+    call(name: 'workspace.readContext'): Promise<{ workspaceId?: string; terminals?: Terminal[] } | null>
+    call(name: 'project.list'): Promise<{ projects: (GitRepo & { kind: string; hidden?: boolean })[] }>
+    call(
+      name: 'workspace.create',
+      arg: { projectId: string; hostId?: string; name: string; agent: AgentKind; prompt: string; open: true },
+    ): Promise<{ workspaceId: string; terminalId?: string }>
+    call(
+      name: 'agent.launch',
+      arg: { workspaceId: string; agent: AgentKind; prompt: string },
+    ): Promise<{ terminalId: string }>
+    call(name: 'terminal.list', arg: { workspaceId: string }): Promise<{ terminals: Terminal[] }>
+    call(name: 'terminal.focus', arg: { terminalId: string }): Promise<{ focused: boolean }>
+    call(
+      name: 'terminal.sendText',
+      arg: { terminalId: string; text: string; enter: boolean },
+    ): Promise<{ accepted: boolean }>
+    call(name: 'editor.open', arg: { workspaceId: string; path: string }): Promise<{ opened: boolean }>
     call(name: 'workspace.open', arg: { workspaceId: string }): Promise<{ opened: boolean }>
   }
   panels: {
@@ -158,7 +235,10 @@ export interface Host {
     post(name: 'studio.updated', data: { runId: string; seq: number; resync: boolean }): void
   }
   events: {
-    on(name: 'workspace.created' | 'workspace.removed' | 'workspace.changed', fn: () => Promise<void>): unknown
+    on(
+      name: 'workspace.created' | 'workspace.removed' | 'workspace.changed',
+      fn: (payload?: { workspaceId?: string; context?: { workspaceId?: string } | null }) => Promise<void>,
+    ): unknown
   }
 }
 export function visibleProjects(state: Snapshot, linked: boolean, query: string) {

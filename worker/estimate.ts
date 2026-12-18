@@ -1,3 +1,5 @@
+import { parseBomTable } from '../shared/localizer-runtime.ts'
+import type { Detail, Task } from '../shared/protocol.ts'
 import { translate } from '../shared/i18n.ts'
 import type { Check, Fields, Locale } from '../shared/protocol.ts'
 type Line = {
@@ -11,7 +13,13 @@ type Line = {
   part_id?: string
   match_status?: string
   pricing_status?: string
-  changes?: { wires?: string[]; jumpers?: string[]; driver_changes?: string[]; mpn?: string; vendor_sku?: string }
+  changes?: {
+    wires?: string[]
+    jumpers?: string[]
+    driver_changes?: string[]
+    mpn?: string
+    vendor_sku?: string
+  }
 }
 export type Result = {
   saved_project?: { project_id: string | null; auto_saved: boolean; replayed?: boolean }
@@ -42,7 +50,9 @@ export function input(fields: Fields, locale: Locale) {
     quantity_multiplier: fields.qty ?? 1,
     solderless_only: fields.solderless,
     require_complete_device: fields.solderless,
-    ...(fields.budget ? { budget_currency: fields.budget.currency, budget_amount: fields.budget.amount } : {}),
+    ...(fields.budget
+      ? { budget_currency: fields.budget.currency, budget_amount: fields.budget.amount }
+      : {}),
   }
 }
 function wiring(line: Line, locale: Locale) {
@@ -62,11 +72,20 @@ export type ImpactPart = {
 }
 export function partAdvice(part: ImpactPart, locale: Locale) {
   const action = part.recommended_action
-  if (action?.upgrade_part_id === 'esp32s3-presoldered' && action.upgrade_sku && !action.companion_parts?.length)
+  if (
+    action?.upgrade_part_id === 'esp32s3-presoldered' &&
+    action.upgrade_sku &&
+    !action.companion_parts?.length
+  )
     return translate(locale, 'detail.preSoldered', { sku: action.upgrade_sku })
   return part[locale === 'zh' ? 'summary_zh' : 'summary_en']
 }
-export function summarize(r: Result, locale: Locale, guest: boolean, advice = new Map<string, string>()): Check {
+export function summarize(
+  r: Result,
+  locale: Locale,
+  guest: boolean,
+  advice = new Map<string, string>(),
+): Check {
   const kit = r.device_completeness,
     solder = r.solderless_assessment
   const landed = r.region_coverage?.tier === 'verified_landed'
@@ -89,7 +108,8 @@ export function summarize(r: Result, locale: Locale, guest: boolean, advice = ne
     solderlessChecked: !!solder?.enabled && solder.status === 'pass',
     covered: kit?.covered_count ?? 0,
     total: kit?.total_slots ?? 0,
-    missing: kit?.slots.filter((s) => !s.present).map((s) => s[locale === 'zh' ? 'label_zh' : 'label_en']) ?? [],
+    missing:
+      kit?.slots.filter((s) => !s.present).map((s) => s[locale === 'zh' ? 'label_zh' : 'label_en']) ?? [],
     unpriced: r.unresolved_line_count ?? 0,
     lines: guest
       ? []
@@ -108,4 +128,99 @@ export function summarize(r: Result, locale: Locale, guest: boolean, advice = ne
             !advice.has(line.line_id),
         })),
   }
+}
+
+export type Part = {
+  name: string
+  quantity?: number
+  mpn?: string
+  supplier_part?: string
+  supplier?: string
+  designator?: string
+  locked?: boolean
+  notes?: string
+}
+
+function parts(raw: string): Part[] {
+  if (!raw.trim()) return []
+  if (/^\s*\[\s*\{/.test(raw)) return JSON.parse(raw)
+  return parseBomTable(raw).lines
+}
+
+export function bomCsv(source: string | Part[]) {
+  const items = typeof source === 'string' ? parts(source) : source
+  const quote = (s = '') => (/[",\r\n]|\\$/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s)
+  const rows = items.map((p) =>
+    [
+      quote(p.name),
+      p.quantity ?? 1,
+      quote(p.mpn),
+      quote(p.supplier_part),
+      quote(p.supplier),
+      quote(p.designator),
+      p.locked ? 'true' : '',
+      quote(p.notes),
+    ].join(','),
+  )
+  return ['name,quantity,mpn,supplier_part,supplier,designator,locked,notes', ...rows, ''].join('\n')
+}
+
+export function taskBrief(d: Detail, task: Task, terminal = false) {
+  const { fields: f, check } = d
+  const zh = task.locale === 'zh'
+  const tr = (cn: string, en: string) => (zh ? cn : en)
+  const objective = {
+    firmware_pins: tr('编写固件驱动与引脚定义', 'Write firmware drivers and pin definitions'),
+    wiring_safety: tr('核对接线与电平安全', 'Verify wiring and voltage safety'),
+    enclosure_fit: tr('修改外壳开孔与装配尺寸', 'Update enclosure cutouts and fit'),
+    custom: '',
+  }[task.intent]
+  const items = parts(f.materials)
+  const lines = items.slice(0, 20).map((p, i) => {
+    const mpn = p.mpn || check?.lines[i]?.sku || p.supplier_part
+    return (
+      (p.quantity ?? 1) +
+      ' × ' +
+      p.name +
+      (mpn ? ' [' + mpn + ']' : '') +
+      (p.locked ? tr('（已锁定）', ' (locked)') : '')
+    )
+  })
+  if (items.length > 20)
+    lines.push(
+      tr('其余见 hardware/bom.csv 或 project_get', 'See hardware/bom.csv or project_get for remaining parts'),
+    )
+  const constraints = [
+    check?.electrical.includes('logic_level') &&
+      tr(
+        '核对 3.3V/5V 电平，禁止直接混接',
+        'Check 3.3V/5V logic levels. Do not connect incompatible levels directly.',
+      ),
+    check?.electrical.includes('bus_and_pins') && tr('解决总线或引脚冲突', 'Resolve bus or pin conflicts'),
+    f.solderless && tr('必须免焊', 'Solderless assembly required'),
+    f.country && tr('收货地 ', 'Ship to ') + f.country,
+    f.budget && tr('预算 ', 'Budget ') + f.budget.amount + ' ' + f.budget.currency,
+    d.enclosure,
+  ]
+    .filter(Boolean)
+    .join(zh ? '，' : ', ')
+  const intro = [f.title, 'project_id=' + d.id, 'hardware/bom.csv'].join(' · ')
+  const goal = [objective, task.customNote?.trim(), f.purpose].filter(Boolean).join(' · ')
+  const end = tr(
+    '先调用 project_bind({ project_id }) 绑定云端项目；若修改了 hardware/bom.csv，完成后调用 localize_hardware_bom 回推云端复核。',
+    'Bind first with project_bind({ project_id }); if you modify hardware/bom.csv, run localize_hardware_bom to re-verify in ThingWeave.',
+  )
+  if (!terminal) return [intro, goal, lines.join('\n'), constraints, end].filter(Boolean).join('\n\n')
+  const brief = [
+    intro,
+    '.thingweave/project.json',
+    goal.slice(0, 300),
+    lines.join(', ').slice(0, 320),
+    constraints.slice(0, 200),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return (brief.slice(0, 1197 - end.length) + ' · ' + end)
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ')
+    .replace(/[;&|$`<>!(){}'"\\]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0))
 }
