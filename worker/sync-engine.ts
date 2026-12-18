@@ -18,6 +18,7 @@ import type { authentication } from './auth.ts'
 const cacheKey = 'studio.cache.projects.v1',
   queueKey = 'studio.syncQueue.v1',
   linksKey = 'studio.workspaceLinks.v1',
+  localeKey = 'studio.locale.v1',
   guestKey = 'studio.guestDraft.v1'
 type Remote = {
   project: {
@@ -67,6 +68,7 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
     workspaces: Workspace[] = [],
     queue: Pending[] = [],
     sync: Sync = { kind: 'idle' },
+    savedLocale: Locale | undefined,
     guest: Draft | undefined,
     openId: string | undefined
   let links: Record<string, string> = {},
@@ -84,6 +86,7 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
       sync,
       workspaces,
       guest,
+      savedLocale,
       openId,
       projects: user.session
         ? projects.map((p) => ({ ...p, workspace: links[p.id], pending: queue.some((m) => m.id === p.id) }))
@@ -101,6 +104,8 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
       .sort((a, b) => Number(b.isFocused) - Number(a.isFocused))
   }
   async function init() {
+    const preference = await storage.get(localeKey)
+    savedLocale = preference === 'zh' || preference === 'en' ? preference : undefined
     const cached = (await storage.get(cacheKey)) as Cache | null
     if (cached && cached.session === auth.view().session) {
       projects = cached.projects
@@ -111,11 +116,14 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
     guest = ((await storage.get(guestKey)) as Draft) ?? undefined
     for (const key of ['thingweave.studio.localize.v1', 'thingweave.studio.state.v1']) {
       const old = (await storage.get(key)) as {
+        locale?: unknown
         pastedBom?: string
         shippingCountry?: string
         bom?: { name: string; quantity: number }[]
       } | null
       if (!old) continue
+      if (key === 'thingweave.studio.state.v1' && !savedLocale && (old.locale === 'zh' || old.locale === 'en'))
+        await setLocale(old.locale)
       const materials = old.pastedBom || partsText(old.bom)
       if (materials) {
         const draft = {
@@ -131,6 +139,13 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
       await storage.delete(key)
     }
     await work().catch(() => {})
+  }
+  async function setLocale(next: Locale | null) {
+    if (next !== 'zh' && next !== 'en' && next !== null) throw new Failure(400)
+    if (next === null) await storage.delete(localeKey)
+    else await storage.set(localeKey, next)
+    savedLocale = next ?? undefined
+    return snapshot()
   }
   async function clear() {
     projects = []
@@ -480,6 +495,7 @@ export function engine(api: Host, auth: ReturnType<typeof authentication>, call:
   }
   return {
     init,
+    setLocale,
     snapshot,
     notify,
     refresh,

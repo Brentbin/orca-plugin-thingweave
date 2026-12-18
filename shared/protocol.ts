@@ -103,11 +103,13 @@ export type Snapshot = {
   projects: Project[]
   workspaces: Workspace[]
   sync: Sync
+  savedLocale?: Locale
   guest?: Draft
   openId?: string
 }
 export type Requests = {
-  'studio.snapshot': [{ refresh?: boolean; locale: Locale }, Snapshot]
+  'studio.snapshot': [{ refresh?: boolean; locale?: Locale }, Snapshot]
+  'locale.set': [{ locale: Locale | null }, Snapshot]
   'projects.refresh': [undefined, Snapshot]
   'auth.begin': [undefined, { authorizeUrl: string; flowId: string }]
   'auth.completeManual': [{ flowId: string; callbackUrl: string }, boolean]

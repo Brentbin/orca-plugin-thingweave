@@ -73,6 +73,7 @@ export default async function activate(api: Host) {
     if (v?.refresh) await studio.refresh()
     return studio.snapshot(true)
   })
+  handle('locale.set', (v) => studio.setLocale(v.locale))
   handle('projects.refresh', () => studio.refresh(true))
   handle('project.create', studio.create)
   handle('project.get', (v) => studio.detail(v.id, v.locale, v.snapshot))
