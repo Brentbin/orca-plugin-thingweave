@@ -1,8 +1,12 @@
 # ThingWeave Studio for Orca
 
-Version `0.10.0` runs in Orca 1.4.291 and later. In the sidebar, choose **Quick Estimate** and paste a parts list or click an example to check compatibility and regional prices. This sends the list to ThingWeave’s public Model Context Protocol (MCP) endpoint. The latest unsigned estimate stays on this device. Sign in with edit access to save it as a cloud project.
+Version `0.10.1` runs in Orca 1.4.291 and later. In the sidebar, choose **Quick Estimate** and paste a parts list or click an example to check compatibility and regional prices. This sends the list to ThingWeave’s public Model Context Protocol (MCP) endpoint. The latest unsigned estimate stays on this device. Sign in with edit access to save it as a cloud project.
 
-Open **All Projects** to edit requirements. Studio saves them after a short pause. Choose **Edit BOM**, then **Save & recalculate** to record a new estimate. Use **Has Workspace** to jump to linked workspaces. Project links stay on this machine.
+Studio uses Chinese if your browser or Orca lists Chinese as a language, or if a project title contains Chinese characters. Otherwise, Studio uses English. Select **中文** or **EN** in the top bar to override this choice. Studio remembers your selection on this device even after you sign out.
+
+In **All Projects**, click a row or focus its title and press Enter to edit requirements. Studio saves them after a short pause. Choose **Edit BOM**, then **Save & recalculate** to record a new estimate.
+
+Click the folder with a plus sign to link a local Orca workspace. Click the linked folder to open it. To switch workspaces or unlink one, right-click the folder or use the menu beside it in project details. **Has Workspace** lists linked projects. Project links stay on this machine.
 
 ## Permissions
 

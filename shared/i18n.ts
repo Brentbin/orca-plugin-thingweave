@@ -1,5 +1,9 @@
 import type { Locale } from './protocol.ts'
 export const copy = {
+  'lang.switch': ['切换界面语言并自动记住', 'Switch language (saved automatically)'],
+  'lang.toZh': ['切换到中文界面', 'Switch to Chinese'],
+  'lang.toEn': ['切换到英文界面', 'Switch to English'],
+  'topbar.signInShort': ['登录', 'Sign in'],
   'topbar.signIn': ['登录 ThingWeave', 'Sign in'],
   'topbar.signingIn': ['等待浏览器确认…', 'Waiting for browser…'],
   'topbar.signedInFallback': ['已登录账号', 'Signed in'],
@@ -17,20 +21,27 @@ export const copy = {
   'nav.all': ['全部项目', 'All Projects'],
   'nav.hasWorkspace': ['已关联工作区', 'Has Workspace'],
   'nav.quickEstimate': ['快速试算', 'Quick Estimate'],
-  'search.placeholder': ['搜索项目名称、地区或零件…', 'Search projects, regions, parts…'],
+  'search.placeholder': ['搜索项目…', 'Search projects…'],
   'search.clear': ['清除搜索', 'Clear search'],
   'status.active': ['进行中', 'Active'],
   'status.archived': ['已归档', 'Archived'],
   'status.groupArchived': ['已归档 ({{n}})', 'Archived ({{n}})'],
-  'ws.open': ['打开工作区 {{name}}', 'Open workspace {{name}}'],
-  'ws.bind': ['关联本地工作区', 'Link workspace'],
+  'ws.openLinkedTip': [
+    '打开工作区「{{name}}」（右键可切换或取消关联）',
+    'Open workspace "{{name}}" (right-click to switch or unlink)',
+  ],
+  'ws.manage': ['切换或取消关联工作区', 'Switch or unlink workspace'],
+  'ws.bind': ['关联工作区', 'Link workspace'],
   'ws.unbind': ['取消关联', 'Unlink'],
   'ws.currentBadge': ['当前窗口', 'Current'],
   'ws.pickerTitle': ['关联本地 Orca 工作区', 'Link Orca workspace'],
   'ws.pickerSearch': ['搜工作区名称或分支…', 'Search workspace name or branch…'],
   'ws.pickerEmpty': ['未找到可关联的工作区', 'No workspaces found'],
-  'ws.staleBadge': ['工作区已移除 · 重新关联', 'Workspace removed · Relink'],
-  'row.openWeb': ['在网页打开', 'Open in browser'],
+  'ws.stale': ['工作区已移除', 'Workspace removed'],
+  'ws.staleTip': ['工作区已移除 · 点击重新关联', 'Workspace removed · Click to relink'],
+  'row.openDetail': ['点击编辑详情', 'Click to edit'],
+  'row.openAria': ['打开项目「{{title}}」编辑详情', 'Open project "{{title}}" to edit details'],
+  'row.openWeb': ['在浏览器打开网页版', 'Open in web browser'],
   'empty.signedOutTitle': ['登录同步你的硬件项目', 'Sign in to sync hardware projects'],
   'empty.signedOutDesc': [
     '在这里直接编辑需求与物料清单，修改自动同步云端，并可关联当前 Orca 工作区。',
@@ -43,8 +54,8 @@ export const copy = {
   ],
   'empty.noWorkspaceTitle': ['暂无已关联工作区的项目', 'No projects linked to a workspace'],
   'empty.noWorkspaceDesc': [
-    '在「全部项目」里点项目右侧的关联按钮，即可绑定本地工作区。',
-    'Link any project from All Projects to jump straight to its local workspace.',
+    '在「全部项目」里点项目右侧的文件夹按钮（关联工作区），即可关联本地工作区。',
+    'Click the folder button on any project in All Projects to link a local workspace.',
   ],
   'empty.noMatch': ['没有匹配「{{q}}」的项目', 'No projects match "{{q}}"'],
   'new.titlePlaceholder': ['给项目起个名字，例如：桌面温湿度监测器', 'Project name, e.g. Desk temp monitor'],
@@ -178,7 +189,24 @@ export const currencyLabels: Record<string, string> = {
   SAR: '里亚尔 SAR',
   HKD: '港元 HK$',
 }
-export const language = (locale: string): Locale => (/^zh/i.test(locale) ? 'zh' : 'en')
+export type LocaleSignals = {
+  savedLocale?: Locale | null
+  navigatorLanguages?: readonly string[]
+  navigatorLanguage?: string | null
+  frameLocale?: string | null
+  projectTitles?: readonly string[]
+}
+export function isZhLocale(tag?: string | null): boolean {
+  return typeof tag === 'string' && /^zh(?:[-_]|$)/i.test(tag.trim())
+}
+export const language = (locale: string): Locale => (isZhLocale(locale) ? 'zh' : 'en')
+export function resolveLocale(signals: LocaleSignals): Locale {
+  const { savedLocale, navigatorLanguages, navigatorLanguage, frameLocale, projectTitles } = signals
+  if (savedLocale === 'zh' || savedLocale === 'en') return savedLocale
+  if (navigatorLanguages?.length ? navigatorLanguages.some(isZhLocale) : isZhLocale(navigatorLanguage)) return 'zh'
+  if (isZhLocale(frameLocale)) return 'zh'
+  return projectTitles?.some((title) => /[\u3400-\u9FFF]/.test(title)) ? 'zh' : 'en'
+}
 export function translate(locale: Locale, key: Key, args: Record<string, string | number> = {}) {
   const [zh, en, singular] = copy[key]
   const text = locale === 'zh' ? zh : args.n === 1 && singular ? singular : en

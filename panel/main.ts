@@ -2,6 +2,7 @@ import {
   blank,
   visibleProjects,
   type Fields,
+  type Locale,
   type Project,
   type Snapshot,
   type Check,
@@ -9,12 +10,24 @@ import {
   type Draft,
   type Mutation,
 } from '../shared/protocol.ts'
-import { currencyLabels, language, translate, type Key } from '../shared/i18n.ts'
+import { currencyLabels, resolveLocale, translate, type Key } from '../shared/i18n.ts'
 import { COUNTRY_OPTIONS, countryCurrency, referenceUsd } from '../shared/localizer-runtime.ts'
 import { examples } from '../shared/examples.ts'
 import { frame, external, subscribe, edit, merge, debounce, infer, type Editor } from './binding.ts'
-const locale = language(frame.locale)
-document.documentElement.lang = locale
+function panelLocale(snapshot?: Snapshot) {
+  return resolveLocale({
+    savedLocale: snapshot?.savedLocale,
+    navigatorLanguages: navigator.languages,
+    navigatorLanguage: navigator.language,
+    frameLocale: frame?.locale,
+    projectTitles: snapshot?.projects.map((p) => p.title),
+  })
+}
+function setDocumentLocale(next: Locale) {
+  document.documentElement.lang = next === 'zh' ? 'zh-CN' : 'en'
+  return next
+}
+let locale = setDocumentLocale(panelLocale())
 const t = (key: Key, args?: Record<string, string | number>) => translate(locale, key, args)
 const root = document.querySelector<HTMLElement>('#studio')!
 const rpc = frame.plugin.request.bind(frame.plugin)
@@ -62,12 +75,12 @@ function run(action: () => unknown) {
     .then(action)
     .catch(() => {
       problem = true
-      busy = false
       draw()
     })
 }
 function button(text: string, fn: () => unknown, cls = '', title = text) {
   const b = el('button', cls, text)
+  b.type = 'button'
   b.title = title
   b.setAttribute('aria-label', title)
   b.onclick = (e) => {
@@ -78,7 +91,9 @@ function button(text: string, fn: () => unknown, cls = '', title = text) {
 }
 const paths = {
   folder: 'M3 19V5h7l2 3h9v3M3 19h16l3-8H6z',
-  link: 'M4 12h15m-6-6 6 6-6 6',
+  folderPlus: ['M3 19V5h7l2 3h9v11H3z', 'M12 11v6M9 14h6'],
+  chevronRight: 'm9 6 6 6-6 6',
+  chevronDown: 'm6 9 6 6 6-6',
   web: 'M14 4h6v6M20 4 10 14M10 5H4v15h15v-6',
   refresh: 'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
@@ -86,14 +101,22 @@ const paths = {
   plus: 'M5 12h14M12 5v14',
   close: 'M6 6l12 12M6 18 18 6',
 }
+function svgIcon(id: keyof typeof paths) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  svg.classList.add(id === 'search' ? 'searchIcon' : id)
+  const segments = paths[id]
+  for (const d of Array.isArray(segments) ? segments : [segments]) {
+    const path = document.createElementNS(svg.namespaceURI, 'path')
+    path.setAttribute('d', d)
+    svg.append(path)
+  }
+  return svg
+}
 function icon(id: keyof typeof paths, title: string, fn: () => unknown, cls = '') {
   const b = button('', fn, 'icon ' + cls, title)
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-    path = document.createElementNS(svg.namespaceURI, 'path')
-  svg.setAttribute('viewBox', '0 0 24 24')
-  path.setAttribute('d', paths[id])
-  svg.append(path)
-  b.append(svg)
+  b.append(svgIcon(id))
   return b
 }
 function money(value: number, currency: string, usd = false) {
@@ -113,7 +136,7 @@ function age(date: string) {
   const minutes = Math.floor((Date.now() - Date.parse(date)) / 60000)
   if (minutes < 1) return t('now')
   const day = Math.floor(minutes / 1440)
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+  return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en', { numeric: 'auto' }).format(
     day ? -day : minutes >= 60 ? -Math.floor(minutes / 60) : -minutes,
     day ? 'day' : minutes >= 60 ? 'hour' : 'minute',
   )
@@ -154,6 +177,10 @@ function picker(p: Project) {
     options.replaceChildren(
       ...items.map((w) => {
         const b = button(w.name, () => bind(w.id), 'option')
+        if (w.id === p.workspace) {
+          b.prepend('✓ ')
+          b.setAttribute('aria-current', 'true')
+        }
         b.append(label(w.branch ?? ''))
         if (w.isFocused) b.append(label(t('ws.currentBadge'), 'success'))
         return b
@@ -167,21 +194,46 @@ function picker(p: Project) {
   if (p.workspace) modal.append(button(t('ws.unbind'), () => bind(null)))
   search.focus()
 }
-function folder(p: Project) {
+function folder(p: Project, detail = false) {
   const w = linked(p)
-  return icon(
-    w ? 'folder' : 'link',
-    w ? t('ws.open', { name: w.name }) : t(p.workspace ? 'ws.staleBadge' : 'ws.bind'),
+  if (!w) {
+    const b = icon(
+      'folderPlus',
+      t(p.workspace ? 'ws.staleTip' : 'ws.bind'),
+      () => picker(p),
+      p.workspace ? 'wsBtn stale' : 'wsBtn',
+    )
+    b.append(label(t(p.workspace ? 'ws.stale' : 'ws.bind'), 'wsLabel truncate'))
+    return b
+  }
+  const open = icon(
+    'folder',
+    t('ws.openLinkedTip', { name: w.name }),
     async () => {
-      if (!w || !(await rpc('workspace.openLinked', p.id))) picker(p)
+      if (!(await rpc('workspace.openLinked', p.id))) picker(p)
     },
-    w ? 'filled' : '',
+    detail ? 'wsOpen' : 'wsBtn linked',
   )
+  open.append(label(w.name, 'wsLabel truncate'))
+  open.oncontextmenu = (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    picker(p)
+  }
+  if (!detail) return open
+  return group(
+    'wsGroup',
+    open,
+    icon('chevronDown', t('ws.manage'), () => picker(p), 'wsManage'),
+  )
+}
+function webButton(p: Project) {
+  return icon('web', t('row.openWeb'), () => projectWeb(p.id), 'webBtn')
 }
 function status(p: Project) {
   const archived = !!p.archived_at
   const b = button(
-    t(archived ? 'status.archived' : 'status.active') + ' ﹀',
+    '',
     () => {
       const modal = popup(t('status'))
       modal.append(
@@ -201,7 +253,11 @@ function status(p: Project) {
       )
     },
     'status ' + (archived ? 'gray' : ''),
+    t('status'),
   )
+  const dot = label('', 'statusDot')
+  dot.setAttribute('aria-hidden', 'true')
+  b.append(dot, label(t(archived ? 'status.archived' : 'status.active'), ''), svgIcon('chevronDown'))
   b.disabled = !writable()
   return b
 }
@@ -272,34 +328,61 @@ function syncBadge(d?: Editor) {
     return button(t('sync.offlinePending', { n: sync.pendingCount }), () => refreshNow(), 'warn badge')
   if (sync.kind === 'error') return button(t('sync.error'), () => refreshNow(), 'warn badge')
   if (sync.kind === 'syncing' || d?.saving) return label(t('sync.saving'), 'badge')
-  return d ? label(t(d.dirtyFields.size ? 'pending' : 'detail.saved'), 'muted saved') : ''
+  if (!d) return ''
+  return d.dirtyFields.size ? label(t('pending'), 'muted saved') : label(t('detail.saved'), 'muted saved done')
+}
+function languageSwitch() {
+  const control = group('langSwitch')
+  control.title = t('lang.switch')
+  control.setAttribute('role', 'group')
+  control.setAttribute('aria-label', control.title)
+  for (const next of ['zh', 'en'] as const) {
+    const b = button(
+      next === 'zh' ? '中文' : 'EN',
+      () => switchLocale(next),
+      next === locale ? 'langBtn active' : 'langBtn',
+      t(next === 'zh' ? 'lang.toZh' : 'lang.toEn'),
+    )
+    b.dataset.lang = next
+    b.setAttribute('aria-pressed', String(next === locale))
+    control.append(b)
+  }
+  return control
+}
+function backButton(fn: () => void) {
+  const back = icon('back', t('detail.back'), fn, 'backBtn')
+  back.append(label(t('detail.back'), ''))
+  return back
 }
 function top() {
   const p = state.projects.find((v) => v.id === active)
-  if (p) {
-    const back = icon('back', t('detail.back'), () => go(tab))
-    back.append(label(t('detail.back'), 'wideOnly'))
-    const bar = group('top', back, status(p), syncBadge(current()), el('i', 'spacer'))
-    if (p.workspace)
-      bar.append(button(linked(p)?.name ?? t('ws.staleBadge'), () => picker(p), 'truncate wideOnly'))
-    bar.append(
-      folder(p),
-      icon('web', t('row.openWeb'), () => projectWeb(p.id)),
-    )
-    return bar
-  }
-  if (!signed())
+  const spacer = el('i', 'spacer')
+  if (p)
     return group(
-      'top',
-      el('strong', 'brand', 'ThingWeave Studio'),
-      el('i', 'spacer'),
-      button(t(waiting || flow ? 'topbar.signingIn' : 'topbar.signIn'), signIn, 'outline'),
+      'top detailTop',
+      backButton(() => go(tab)),
+      status(p),
+      syncBadge(current()),
+      spacer,
+      folder(p, true),
+      webButton(p),
+      languageSwitch(),
     )
+  if (!signed()) {
+    const login = button('', signIn, 'outline login', t(waiting || flow ? 'topbar.signingIn' : 'topbar.signIn'))
+    if (waiting || flow) login.append(label(t('topbar.signingIn'), 'truncate'))
+    else login.append(label(t('topbar.signIn'), 'full'), label(t('topbar.signInShort'), 'short'))
+    return group('top', el('strong', 'brand', 'ThingWeave Studio'), spacer, languageSwitch(), login)
+  }
+  const email = state.auth.email || t('topbar.signedInFallback')
+  const user = button('', menu, 'account', email)
+  user.append(label(email, 'truncate'), svgIcon('chevronDown'))
   const head = group(
     'top',
-    button((state.auth.email || t('topbar.signedInFallback')) + ' ▾', menu, 'account truncate'),
+    user,
     syncBadge(),
-    el('i', 'spacer'),
+    spacer,
+    languageSwitch(),
     icon('refresh', t('topbar.refresh'), () => refreshNow()),
   )
   if (writable() && !creating) {
@@ -347,6 +430,7 @@ function toolbar() {
     const input = el('input')
     input.placeholder = t('search.placeholder')
     input.id = 'search'
+    input.setAttribute('aria-label', t('search'))
     input.value = query
     input.oninput = () => {
       query = input.value
@@ -375,7 +459,7 @@ function toolbar() {
           searching = false
           draw()
         }),
-        label('⌘F', 'hint'),
+        label(/Mac/.test(navigator.platform) ? '⌘F' : 'Ctrl+F', 'hint'),
       ),
     )
   }
@@ -389,7 +473,6 @@ function focusSearch() {
   input?.select()
 }
 function projectRow(p: Project) {
-  const w = linked(p)
   const meta = [
     countryName(p.shipping_country),
     p.budget ? money(p.budget.amount, p.budget.currency) : '',
@@ -397,29 +480,23 @@ function projectRow(p: Project) {
   ]
     .filter(Boolean)
     .join(' · ')
-  const info = group('meta', status(p), label(meta, 'truncate'))
-  if (w || p.workspace) info.append(button(w ? w.name : t('ws.staleBadge'), () => picker(p), 'workspace truncate'))
+  const enter = () => open(p.id)
+  const title = button(p.title, enter, 'rowTitle truncate', t('row.openAria', { title: p.title }))
+  const cue = label(t('row.openDetail'), 'openCue')
+  const chevron = label('', 'rowChevron')
+  chevron.append(svgIcon('chevronRight'))
+  for (const hint of [cue, chevron]) hint.setAttribute('aria-hidden', 'true')
   const row = group(
     'row',
-    el('strong', 'truncate', p.title),
-    info,
-    label(age(p.updated_at), 'muted time'),
     group(
-      'actions',
-      folder(p),
-      icon('web', t('row.openWeb'), () => projectWeb(p.id)),
+      'projMain',
+      group('projTitleLine', title, cue),
+      group('meta', status(p), label(meta, 'metaText truncate')),
     ),
+    label(age(p.updated_at), 'muted time'),
+    group('actions', folder(p), webButton(p), chevron),
   )
-  row.tabIndex = 0
-  row.setAttribute('role', 'button')
-  row.setAttribute('aria-label', p.title)
-  row.onclick = () => run(() => open(p.id))
-  row.onkeydown = (e) => {
-    if (e.target === row && [' ', 'Enter'].includes(e.key)) {
-      e.preventDefault()
-      row.click()
-    }
-  }
+  row.onclick = () => run(enter)
   return row
 }
 function list() {
@@ -462,6 +539,64 @@ function list() {
   }
   return body
 }
+function exampleFields(ex: (typeof examples)[number], lang: Locale): Fields {
+  return {
+    title: ex.title[lang],
+    purpose: ex.purpose[lang],
+    country: ex.country,
+    budget: ex.budget,
+    qty: 1,
+    solderless: ex.solderless,
+    materials: lang === 'zh' ? ex.materials.replace(/^Name, Qty\n/, '名称, 数量\n') : ex.materials,
+  }
+}
+function translateExample(fields: Fields, next: Locale) {
+  const example = examples.find((ex) => {
+    const source = exampleFields(ex, locale)
+    return (Object.keys(source) as (keyof Fields)[]).every(
+      (k) => JSON.stringify(source[k]) === JSON.stringify(fields[k]),
+    )
+  })
+  return example ? exampleFields(example, next) : fields
+}
+let pendingLocale: Locale | undefined,
+  localeRun = 0
+async function switchLocale(next: Locale) {
+  if (pendingLocale === next || (!pendingLocale && locale === next && state.savedLocale === next)) return
+  if (creating) fresh = translateExample(fresh, next)
+  const d = current()
+  const quickView = !active && !creating && tab === 'quick'
+  const shouldRerun = quickView && (busy || !!result)
+  if (quickView) quick = translateExample(quick, next)
+  if (shouldRerun) {
+    if (busy) quickRun++
+    busy = true
+    result = undefined
+  }
+  const expectedQuick = quickRun
+  const ticket = ++localeRun
+  pendingLocale = next
+  locale = setDocumentLocale(next)
+  draw()
+  try {
+    const snapshot = await rpc('locale.set', { locale: next })
+    if (ticket !== localeRun) return
+    apply(snapshot)
+  } catch (error) {
+    if (ticket !== localeRun) return
+    throw error
+  } finally {
+    if (ticket === localeRun) pendingLocale = undefined
+    if (shouldRerun && quickRun === expectedQuick) busy = false
+  }
+  if (d && !d.saving && d === current() && state.sync.kind !== 'offline') {
+    const cloud = await rpc('project.get', { id: active, locale })
+    if (!d.saving && d === current() && ticket === localeRun) {
+      merge(d, cloud)
+      draw()
+    }
+  } else if (shouldRerun && quickRun === expectedQuick && !active && !creating && tab === 'quick') await estimate()
+}
 function exampleBar(create: boolean) {
   const chips = group('chips')
   examples.forEach((ex) =>
@@ -469,15 +604,7 @@ function exampleBar(create: boolean) {
       button(
         ex.title[locale],
         () => {
-          const fields = {
-            title: ex.title[locale],
-            purpose: ex.purpose[locale],
-            country: ex.country,
-            budget: ex.budget,
-            qty: 1,
-            solderless: ex.solderless,
-            materials: locale === 'zh' ? ex.materials.replace(/^Name, Qty\n/, '名称, 数量\n') : ex.materials,
-          }
+          const fields = exampleFields(ex, locale)
           if (create) {
             fresh = fields
             manual = new Set()
@@ -638,6 +765,8 @@ async function estimate() {
   try {
     const response = await rpc('estimate.runQuick', draft(quick))
     if (id === quickRun) result = response
+  } catch (error) {
+    if (id === quickRun) throw error
   } finally {
     if (id === quickRun) {
       busy = false
@@ -746,7 +875,7 @@ function calculator() {
 function newProject() {
   const body = group(
     'content',
-    button('‹ ' + t('detail.back'), () => go('all')),
+    backButton(() => go('all')),
     exampleBar(true),
   )
   const create = button(
@@ -909,7 +1038,7 @@ function workbench(d: Editor) {
     for (const item of detail.history)
       past.append(
         button(
-          new Date(item.created_at).toLocaleString(locale),
+          new Date(item.created_at).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US'),
           () => projectWeb(detail.id, item.snapshot_seq),
           'option',
         ),
@@ -957,6 +1086,7 @@ function apply(next: Snapshot, render = true) {
     tab = next.auth.session ? 'all' : 'quick'
   }
   state = next
+  locale = setDocumentLocale(pendingLocale ?? panelLocale(next))
   if (state.auth.status !== 'signing_in') {
     flow = undefined
     paste = false
